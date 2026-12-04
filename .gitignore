@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Virtual environment
+venv/
+.venv/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Django
+db.sqlite3*
+media/
+staticfiles/
+
+# Datasets and generated AI artifacts
+data/raw/
+data/processed/
+artifacts/
+*.faiss
+
+# Logs and temporary files
+*.log
+*.tmp
+backups/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
