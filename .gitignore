@@ -1,40 +1,82 @@
 # Python
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+wheels/
 
 # Virtual environment
 venv/
 .venv/
+env/
 
-# Environment variables
+# Environment variables & secrets
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.crt
+*secret*
+*credentials*
+secrets.json
 
-# Django
+# Infrastructure & Cloud
+.terraform/
+*.tfstate
+*.tfstate.*
+docker-compose.override.yml
+
+# Django & Background Workers
 db.sqlite3*
 media/
 staticfiles/
+local_settings.py
+celerybeat-schedule*
+*.mo
 
-# Datasets and generated AI artifacts
+# Datasets, Model Weights & Vector Stores
 data/raw/
 data/processed/
 artifacts/
 *.faiss
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.pkl
+*.joblib
+*.h5
+chroma_db/
+.ipynb_checkpoints/
 
-# Logs and temporary files
+# Logs & temporary files
 *.log
 *.tmp
 backups/
 
-# Testing
+# Testing, Linters & Type Checkers
 .pytest_cache/
 .coverage
 htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
 
-# IDE
+# Frontend / Node (if used for static assets)
+node_modules/
+npm-debug.log*
+
+# IDE & Editors
 .vscode/
 .idea/
+*.swp
+*.swo
 
 # Operating system
 .DS_Store
