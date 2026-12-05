@@ -1,0 +1,7 @@
+{% extends 'base.html' %}
+{% block title %}Upload course PDF{% endblock %}
+{% block content %}
+<h1>Upload a course PDF</h1>
+<p>Handouts can be queued for text extraction. Past papers are stored for future work and are not processed. Files must be unencrypted PDFs under the configured upload and page limits.</p>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Upload PDF</button></form>
+{% endblock %}

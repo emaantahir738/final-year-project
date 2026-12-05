@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Approved source excerpt{% endblock %}
+{% block content %}
+<h1>{{ document.course.code }} · {{ document.original_name }}</h1>
+<h2>Physical PDF page {{ page_number }}</h2>
+{% for segment in segments %}
+<article class="card p-3 mb-3">
+  <h3 class="h5">Lecture {{ segment.lecture.number }}: {{ segment.lecture.title }}</h3>
+  <p>Topic: {{ segment.topic.name }}</p>
+  <pre class="text-wrap">{{ segment.text }}</pre>
+</article>
+{% endfor %}
+{% endblock %}
