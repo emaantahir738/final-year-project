@@ -5,7 +5,22 @@
     <a href="{% url 'accounts:password_change' %}">Change password</a></div>
 </section>
 <ul class="modules">
-  {% for module in modules %}
-    <li><strong>{{ module }}</strong><span>Coming Soon</span></li>
-  {% endfor %}
+  {% if user.profile.role == 'TEACHER' %}
+    <li><a href="{% url 'courses:course_list' %}"><strong>Course Management</strong></a></li>
+    <li><a href="{% url 'courses:lecture_list' %}"><strong>Lecture Management</strong></a></li>
+    <li><a href="{% url 'courses:topic_list' %}"><strong>Topic Management</strong></a></li>
+    <li><a href="{% url 'courses:document_list' %}"><strong>Course Material Management</strong></a></li>
+    <li><strong>Document Processing</strong><span>Available from document management</span></li>
+    <li><strong>MCQ Generation</strong><span>Coming Soon</span></li>
+    <li><strong>Student Performance</strong><span>Coming Soon</span></li>
+    <li><strong>Past-Paper Analysis</strong><span>Coming Soon</span></li>
+  {% else %}
+    <li><a href="{% url 'courses:student_catalogue' %}"><strong>Active Course Catalogue</strong></a></li>
+    <li><strong>Question Answering</strong><span>Coming Soon</span></li>
+    <li><strong>Practice Quizzes</strong><span>Coming Soon</span></li>
+    <li><strong>Performance Analytics</strong><span>Coming Soon</span></li>
+    <li><strong>Weak Topics</strong><span>Coming Soon</span></li>
+    <li><strong>Exam Priorities</strong><span>Coming Soon</span></li>
+    <li><strong>Study Recommendations</strong><span>Coming Soon</span></li>
+  {% endif %}
 </ul>

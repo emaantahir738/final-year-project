@@ -1,0 +1,15 @@
+{% extends 'base.html' %}
+{% block title %}Course documents{% endblock %}
+{% block content %}
+<h1>Course documents</h1>
+<p><a class="btn btn-primary" href="{% url 'courses:document_upload' %}">Upload a PDF</a></p>
+<form method="get" class="row g-2 mb-3">
+  <div class="col"><label for="course">Course</label><select class="form-select" id="course" name="course"><option value="">All</option>{% for course in courses %}<option value="{{ course.pk }}">{{ course.code }}</option>{% endfor %}</select></div>
+  <div class="col"><label for="kind">Type</label><select class="form-select" id="kind" name="kind"><option value="">All</option>{% for value,label in kinds %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+  <div class="col"><label for="status">Status</label><select class="form-select" id="status" name="status"><option value="">All</option>{% for value,label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>
+  <div class="col-auto align-self-end"><button class="btn btn-outline-primary">Filter</button></div>
+</form>
+{% if documents %}<div class="table-responsive"><table class="table"><thead><tr><th>Document</th><th>Course</th><th>Type</th><th>Size</th><th>Uploaded</th><th>By</th><th>Status</th></tr></thead><tbody>
+{% for document in documents %}<tr><td><a href="{% url 'courses:document_detail' document.pk %}">{{ document.original_name }}</a></td><td>{{ document.course.code }}</td><td>{{ document.get_kind_display }}</td><td>{{ document.size_bytes|filesizeformat }}</td><td>{{ document.created_at }}</td><td>{{ document.uploaded_by|default:"—" }}</td><td>{{ document.get_status_display }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p>No documents have been uploaded.</p>{% endif %}
+{% endblock %}
