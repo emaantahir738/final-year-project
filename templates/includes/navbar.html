@@ -1,0 +1,20 @@
+<header class="site-header">
+  <div class="container py-3 d-flex align-items-center justify-content-between flex-wrap gap-3">
+    <a href="{% url 'home' %}" class="brand">Exam-Aware Study Assistant</a>
+    <nav aria-label="Main navigation" class="d-flex align-items-center flex-wrap gap-3">
+      <a href="{% url 'home' %}">Home</a>
+      {% if user.is_authenticated %}
+        {% if user.profile.role == 'STUDENT' %}<a href="{% url 'accounts:student_dashboard' %}">Student Dashboard</a>{% endif %}
+        {% if user.profile.role == 'TEACHER' %}<a href="{% url 'accounts:teacher_dashboard' %}">Teacher Dashboard</a>{% endif %}
+        <a href="{% url 'accounts:profile' %}">My Profile</a>
+        {% if user.is_superuser %}<a href="{% url 'admin:index' %}">Django Admin</a>{% endif %}
+        <form method="post" action="{% url 'accounts:logout' %}">
+          {% csrf_token %}<button class="btn btn-outline-secondary" type="submit">Logout</button>
+        </form>
+      {% else %}
+        <a href="{% url 'accounts:login' %}">Login</a>
+        <a href="{% url 'accounts:register' %}">Register</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>

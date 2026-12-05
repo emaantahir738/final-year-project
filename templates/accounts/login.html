@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Login{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Login</h1>
+  <form method="post">
+    {% csrf_token %}
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    {% include 'includes/form_fields.html' %}
+    <button class="btn btn-success" type="submit">Login</button>
+  </form>
+</section>
+{% endblock %}
