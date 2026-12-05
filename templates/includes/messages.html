@@ -1,0 +1,3 @@
+{% for message in messages %}
+  <div class="alert alert-{% if message.level_tag == 'error' %}danger{% else %}{{ message.level_tag }}{% endif %}" role="status">{{ message }}</div>
+{% endfor %}

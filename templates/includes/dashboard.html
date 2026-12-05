@@ -1,0 +1,11 @@
+<section class="intro">
+  <p class="role">{{ user.profile.get_role_display }} Dashboard</p>
+  <h1>Welcome, {{ user.get_short_name|default:user.username }}</h1>
+  <div class="actions"><a href="{% url 'accounts:profile' %}">My Profile</a>
+    <a href="{% url 'accounts:password_change' %}">Change password</a></div>
+</section>
+<ul class="modules">
+  {% for module in modules %}
+    <li><strong>{{ module }}</strong><span>Coming Soon</span></li>
+  {% endfor %}
+</ul>

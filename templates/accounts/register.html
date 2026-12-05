@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Student registration{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Student registration</h1>
+  <form method="post">
+    {% csrf_token %}
+    {% include 'includes/form_fields.html' %}
+    <button class="btn btn-success" type="submit">Create account</button>
+  </form>
+</section>
+{% endblock %}

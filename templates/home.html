@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="intro">
+  <h1>Exam-Aware<br>Study Assistant</h1>
+  <p>A study workspace for students and teachers preparing for examinations.</p>
+  <div class="actions">
+    {% if user.is_authenticated %}
+      {% if user.profile or user.is_superuser %}<a class="btn btn-success" href="{% url 'accounts:dashboard' %}">Open dashboard</a>
+      {% else %}<a href="{% url 'accounts:profile' %}">View my profile</a>{% endif %}
+    {% else %}
+      <a class="btn btn-success" href="{% url 'accounts:login' %}">Login</a>
+      <a href="{% url 'accounts:register' %}">Register as a student</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

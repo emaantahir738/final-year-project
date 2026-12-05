@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>My profile</h1>
+  <dl class="details">
+    <dt>Username</dt><dd>{{ user.username }}</dd>
+    <dt>First name</dt><dd>{{ user.first_name|default:'Not provided' }}</dd>
+    <dt>Last name</dt><dd>{{ user.last_name|default:'Not provided' }}</dd>
+    <dt>Email address</dt><dd>{{ user.email|default:'Not provided' }}</dd>
+    <dt>Application role</dt><dd>{{ user.profile.get_role_display|default:'Not assigned' }}</dd>
+    <dt>Account created</dt><dd>{{ user.date_joined|date:'DATE_FORMAT' }}</dd>
+  </dl>
+  <div class="actions"><a class="btn btn-success" href="{% url 'accounts:profile_edit' %}">Edit profile</a>
+    <a href="{% url 'accounts:password_change' %}">Change password</a></div>
+</section>
+{% endblock %}
