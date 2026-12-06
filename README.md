@@ -51,11 +51,11 @@ Every pull request will include implementation, testing, documentation, and revi
 
 **Under Development**
 
-PR 06 adds teacher course, lecture, topic, and CSV catalogue management; private PDF upload; persistent local handout extraction; teacher review and approval; and access to approved source excerpts. Embeddings, retrieval, question answering, quizzes, analytics, and past-paper analysis remain future features.
+PR 04 implements student registration, session login and logout, separate Student and Teacher dashboards, profile editing, password changes, and administrator account management. The learning modules listed above are planned; dashboard placeholders do not link to unfinished features. The technology stack table is a roadmap, not a list of prerequisites.
 
 ## Run locally (Windows Git Bash)
 
-Use Python 3.12 or newer, Git, and a terminal. Python 3.13.0 was used for this implementation's verification. SQLite is included with Python. From the repository root:
+Use Python 3.12 (verified with 3.12.1), Git, and a terminal. SQLite is included with Python. From the repository root:
 
 ```bash
 # Only create the virtual environment if it does not already exist.
@@ -94,34 +94,6 @@ python manage.py create_teacher --username tutor --first-name Alex --last-name L
 ```
 
 Use a secure interactive terminal for the password prompts. Sign in to <http://127.0.0.1:8000/admin/> as the superuser. No default accounts or passwords are installed.
-
-## Course catalogue and documents
-
-Teachers can create courses, activate one course at a time, manage lectures and topics, and import a CSV catalogue. A synthetic example is available at [static/samples/catalogue-example.csv](static/samples/catalogue-example.csv). The required headers are `lecture_number,lecture_title,topic_name,topic_slug,keywords`; separate keywords with semicolons. Imports validate all rows before making changes and reject conflicting existing metadata.
-
-Teachers can upload handouts or past-paper PDFs. Uploads are limited by `MAX_UPLOAD_MB` (default 25 MB) and `MAX_PDF_PAGES` (default 600), must be readable, unencrypted PDFs, and are stored under the private `DATA_DIR/uploads` directory using server-generated filenames. The original filenames are display metadata only. Past papers are retained but are not parsed. Do not place the SQLite database or runtime directory on a network or synchronized filesystem.
-
-Handout processing is asynchronous. After a teacher queues extraction in the document page, start the worker in another terminal using the same environment and database:
-
-```bash
-source .venv/Scripts/activate
-python manage.py run_worker
-```
-
-`python manage.py run_worker --once` processes at most one available job. A cross-platform OS file lock prevents a second worker from running concurrently; interrupted stale jobs are recovered after the configured `JOB_STALE_SECONDS` (default 900). Jobs retry transient errors up to `JOB_MAX_ATTEMPTS` (default 3). The lock file is in `DATA_DIR` and is not a permanent lock if the worker exits.
-
-Successful extraction creates page-numbered segments in **Needs review** state. Teachers must correct mappings as needed and verify or exclude each segment before approving a document as **Ready**. Students can browse the active catalogue and access only approved, verified, non-excluded handout excerpts. Unreviewed material, past papers, and retired documents are unavailable to students.
-
-Set `DATA_DIR`, `MAX_UPLOAD_MB`, `MAX_PDF_PAGES`, `JOB_MAX_ATTEMPTS`, and `JOB_STALE_SECONDS` in `.env` as needed. Numeric values must be positive integers. Migrate the database after updating the project:
-
-```bash
-python manage.py migrate
-python manage.py check
-python manage.py makemigrations --check --dry-run
-python manage.py test
-```
-
-Text extraction uses PyMuPDF with pdfplumber as a fallback. It cannot reliably interpret scanned pages, complex tables, diagrams, or all code formatting; OCR is intentionally not included. Extraction suggestions are not trusted as verified academic content. SQLite WAL improves local reader/writer concurrency but SQLite still serializes writes and is not a high-availability database. Embeddings, FAISS/BM25, RAG, MCQ generation, and past-paper question extraction are out of scope.
 
 ## Verification
 

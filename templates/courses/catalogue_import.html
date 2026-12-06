@@ -1,9 +1,0 @@
-{% extends 'base.html' %}
-{% load static %}
-{% block title %}Import course catalogue{% endblock %}
-{% block content %}
-<h1>Import course catalogue</h1>
-<p>Select a course and upload a UTF-8 CSV using the headers <code>lecture_number,lecture_title,topic_name,topic_slug,keywords</code>. Separate keywords with semicolons. Imports validate all rows before saving.</p>
-<form method="post" enctype="multipart/form-data">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Validate and import</button></form>
-<p><a href="{% static 'samples/catalogue-example.csv' %}">Download synthetic sample CSV</a></p>
-{% endblock %}

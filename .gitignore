@@ -38,10 +38,6 @@ staticfiles/
 local_settings.py
 celerybeat-schedule*
 *.mo
-data/uploads/
-data/tmp/
-data/logs/
-data/worker.lock
 
 # Datasets, Model Weights & Vector Stores
 data/raw/
