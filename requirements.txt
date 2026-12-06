@@ -3,5 +3,3 @@ Django==5.2.20
 python-dotenv==1.2.1
 sqlparse==0.6.1
 tzdata==2026.6
-PyMuPDF==1.26.7
-pdfplumber==0.11.9

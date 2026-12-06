@@ -1,4 +1,0 @@
-lecture_number,lecture_title,topic_name,topic_slug,keywords
-1,Data Structures,Stack,stack,LIFO;push;pop
-1,Data Structures,Queue,queue,FIFO;enqueue;dequeue
-2,Searching Algorithms,Binary Search,binary-search,sorted;midpoint

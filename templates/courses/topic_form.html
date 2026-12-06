@@ -1,6 +1,0 @@
-{% extends 'base.html' %}
-{% block title %}{% if topic %}Edit topic{% else %}Add topic{% endif %}{% endblock %}
-{% block content %}
-<h1>{% if topic %}Edit topic{% else %}Add topic{% endif %}</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary">Save topic</button></form>
-{% endblock %}
