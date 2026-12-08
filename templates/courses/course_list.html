@@ -112,6 +112,21 @@
                                 </form>
 
                                 {% endif %}
+                                <form method="post"
+      action="{% url 'courses:course_delete' course.id %}"
+      class="d-inline">
+
+    {% csrf_token %}
+
+    <button type="submit"
+            class="btn btn-sm btn-danger"
+            onclick="return confirm('Permanently delete this course and all its lectures and topics? This action cannot be undone.')">
+
+        Delete
+
+    </button>
+
+</form>
 
                             </td>
 

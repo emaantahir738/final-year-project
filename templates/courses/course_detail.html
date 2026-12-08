@@ -145,6 +145,21 @@
                         Add Topic
 
                     </a>
+                    <form method="post"
+      action="{% url 'courses:lecture_delete' course.id lecture.id %}"
+      class="d-inline">
+
+    {% csrf_token %}
+
+    <button type="submit"
+            class="btn btn-sm btn-danger"
+            onclick="return confirm('Permanently delete this lecture and all its topics?')">
+
+        Delete Lecture
+
+    </button>
+
+</form>
 
                 </div>
 
@@ -208,12 +223,31 @@
 
                         {% if course.is_active %}
 
-                        <a href="{% url 'courses:topic_edit' course.id lecture.id topic.id %}"
-                           class="btn btn-sm btn-outline-secondary">
+                        <div class="d-flex gap-2">
 
-                            Edit Topic
+    <a href="{% url 'courses:topic_edit' course.id lecture.id topic.id %}"
+       class="btn btn-sm btn-outline-secondary">
 
-                        </a>
+        Edit Topic
+
+    </a>
+
+    <form method="post"
+          action="{% url 'courses:topic_delete' course.id lecture.id topic.id %}">
+
+        {% csrf_token %}
+
+        <button type="submit"
+                class="btn btn-sm btn-danger"
+                onclick="return confirm('Permanently delete this topic?')">
+
+            Delete Topic
+
+        </button>
+
+    </form>
+
+</div>
 
                         {% endif %}
 
