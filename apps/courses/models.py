@@ -1,0 +1,407 @@
+
+import unicodedata
+import uuid
+
+from pathlib import Path
+
+from django.conf import settings
+from django.core.validators import MinValueValidator, RegexValidator
+from django.db import models
+from django.db.models import Q
+
+from .storage import private_document_storage
+
+
+# ============================================================
+# Utility Functions
+# ============================================================
+
+
+def normalize_title(value):
+    """Normalize academic titles for duplicate detection."""
+
+    value = unicodedata.normalize("NFKC", value)
+
+    return " ".join(value.casefold().split())
+
+
+def document_upload_path(instance, filename):
+    """Generate a unique private storage path for a PDF."""
+
+    extension = Path(filename).suffix.lower()
+    unique_filename = f"{uuid.uuid4().hex}{extension}"
+
+    return f"handouts/course_{instance.course_id}/{unique_filename}"
+
+
+# ============================================================
+# Course Model
+# ============================================================
+
+
+class Course(models.Model):
+
+    code = models.CharField(
+        max_length=30,
+        unique=True,
+        validators=[
+            RegexValidator(
+                regex=r"^[A-Za-z0-9_-]+$",
+                message=(
+                    "Course code may contain letters, numbers, "
+                    "underscores and hyphens only."
+                ),
+            )
+        ],
+    )
+
+    title = models.CharField(max_length=255)
+
+    description = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_courses",
+    )
+
+    is_active = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+
+        ordering = ["code"]
+
+        verbose_name = "Course"
+
+        verbose_name_plural = "Courses"
+
+    def clean(self):
+        super().clean()
+
+        self.code = self.code.strip().upper()
+        self.title = self.title.strip()
+
+    def save(self, *args, **kwargs):
+
+        self.code = self.code.strip().upper()
+        self.title = self.title.strip()
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+
+        return f"{self.code} - {self.title}"
+
+
+# ============================================================
+# Lecture Model
+# ============================================================
+
+
+class Lecture(models.Model):
+
+    class DiscoverySource(models.TextChoices):
+
+        MANUAL = "manual", "Manual"
+        HEADING = "heading", "PDF Heading"
+        CONTENTS = "contents", "Table of Contents"
+        BOOKMARK = "bookmark", "PDF Bookmark"
+        INFERRED = "inferred", "Inferred"
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="lectures",
+    )
+
+    number = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+
+    title = models.CharField(max_length=255)
+
+    description = models.TextField(blank=True)
+
+    discovery_source = models.CharField(
+        max_length=20,
+        choices=DiscoverySource.choices,
+        default=DiscoverySource.MANUAL,
+    )
+
+    is_verified = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+
+        ordering = ["course", "number"]
+
+        constraints = [
+
+            models.UniqueConstraint(
+                fields=["course", "number"],
+                name="unique_lecture_number_per_course",
+            ),
+
+            models.CheckConstraint(
+                condition=Q(number__gte=1),
+                name="lecture_number_at_least_one",
+            ),
+
+        ]
+
+    def __str__(self):
+
+        return (
+            f"{self.course.code} - "
+            f"Lecture {self.number}: {self.title}"
+        )
+
+
+# ============================================================
+# Topic Model
+# ============================================================
+
+
+class Topic(models.Model):
+
+    class DiscoverySource(models.TextChoices):
+
+        MANUAL = "manual", "Manual"
+        HEADING = "heading", "PDF Heading"
+        SUMMARY = "summary", "Lecture Summary"
+        CONTENTS = "contents", "Table of Contents"
+        LLM = "llm", "LLM Suggested"
+        INFERRED = "inferred", "Inferred"
+
+    lecture = models.ForeignKey(
+        Lecture,
+        on_delete=models.CASCADE,
+        related_name="topics",
+    )
+
+    title = models.CharField(max_length=255)
+
+    normalized_title = models.CharField(
+        max_length=1024,
+        editable=False,
+    )
+
+    sequence = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
+
+    description = models.TextField(blank=True)
+
+    discovery_source = models.CharField(
+        max_length=20,
+        choices=DiscoverySource.choices,
+        default=DiscoverySource.MANUAL,
+    )
+
+    is_verified = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+
+        ordering = ["lecture", "sequence", "id"]
+
+        constraints = [
+
+            models.UniqueConstraint(
+                fields=["lecture", "normalized_title"],
+                name="unique_normalized_topic_per_lecture",
+            ),
+
+            models.CheckConstraint(
+                condition=Q(sequence__gte=1),
+                name="topic_sequence_at_least_one",
+            ),
+
+        ]
+
+    def clean(self):
+
+        super().clean()
+
+        self.title = self.title.strip()
+        self.normalized_title = normalize_title(self.title)
+
+    def save(self, *args, **kwargs):
+
+        self.title = self.title.strip()
+        self.normalized_title = normalize_title(self.title)
+
+        update_fields = kwargs.get("update_fields")
+
+        if update_fields is not None:
+
+            if "title" in update_fields:
+
+                kwargs["update_fields"] = (
+                    set(update_fields) | {"normalized_title"}
+                )
+
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+
+        return (
+            f"{self.lecture.course.code} - "
+            f"L{self.lecture.number} - {self.title}"
+        )
+
+
+# ============================================================
+# Document Model
+# ============================================================
+
+
+class Document(models.Model):
+
+    class DocumentType(models.TextChoices):
+
+        HANDOUT = "handout", "Course Handout"
+        PAST_PAPER = "past_paper", "Past Paper"
+        OTHER = "other", "Other"
+
+    class Status(models.TextChoices):
+
+        UPLOADED = "uploaded", "Uploaded"
+        PROCESSING = "processing", "Processing"
+        NEEDS_REVIEW = "needs_review", "Needs Review"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+        ARCHIVED = "archived", "Archived"
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.PROTECT,
+        related_name="documents",
+    )
+
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="uploaded_documents",
+    )
+
+    document_type = models.CharField(
+        max_length=20,
+        choices=DocumentType.choices,
+        default=DocumentType.HANDOUT,
+    )
+
+    original_filename = models.CharField(max_length=255)
+
+    file = models.FileField(
+        upload_to=document_upload_path,
+        storage=private_document_storage,
+        max_length=500,
+    )
+
+    file_hash = models.CharField(
+        max_length=64,
+        validators=[
+            RegexValidator(
+                regex=r"^[a-f0-9]{64}$",
+                message="Invalid SHA-256 file hash.",
+            )
+        ],
+    )
+
+    file_size = models.PositiveBigIntegerField(
+        validators=[MinValueValidator(1)],
+        help_text="Original PDF size in bytes.",
+    )
+
+    total_pages = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.UPLOADED,
+        db_index=True,
+    )
+
+    processing_version = models.CharField(
+        max_length=50,
+        blank=True,
+    )
+
+    error_message = models.TextField(blank=True)
+
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="approved_documents",
+    )
+
+
+
+    approved_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+
+        ordering = ["-uploaded_at"]
+
+        constraints = [
+
+            models.UniqueConstraint(
+                fields=["course", "file_hash"],
+                name="unique_document_hash_per_course",
+            ),
+
+            models.CheckConstraint(
+                condition=Q(total_pages__gte=1),
+                name="document_has_at_least_one_page",
+            ),
+
+            models.CheckConstraint(
+                condition=Q(file_size__gte=1),
+                name="document_has_positive_file_size",
+            ),
+
+            models.CheckConstraint(
+                condition=(
+                    ~Q(status="ready")
+                    | Q(
+                        approved_by__isnull=False,
+                        approved_at__isnull=False,
+                    )
+                ),
+                name="ready_document_requires_approval",
+            ),
+
+        ]
+
+    def __str__(self):
+
+        return (
+            f"{self.course.code} - "
+            f"{self.original_filename}"
+        )

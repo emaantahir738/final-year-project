@@ -81,3 +81,7 @@ npm-debug.log*
 # Operating system
 .DS_Store
 Thumbs.db
+private_media/
+media/
+.env
+*.sqlite3

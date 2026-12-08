@@ -7,6 +7,12 @@ from django.http.request import split_domain_port
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Private academic document storage
+PRIVATE_MEDIA_ROOT = BASE_DIR / "data" / "private_media"
+# PDF upload limits
+PDF_MAX_SIZE_MB = 25*1024*1024
+PDF_ALLOWED_EXTENSIONS = {".pdf"}
+PDF_MAX_PAGES = 600
 load_dotenv(BASE_DIR / ".env")
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not SECRET_KEY or SECRET_KEY == "replace-with-a-local-secret":
@@ -30,6 +36,10 @@ INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "apps.accounts.apps.AccountsConfig",
+    # Existing applications
+
+    "apps.courses.apps.CoursesConfig",
+    "apps.ingestion.apps.IngestionConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
