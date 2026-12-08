@@ -88,12 +88,29 @@ def student_dashboard(request):
     return render(request, "accounts/student_dashboard.html", {"modules": modules})
 
 
+
 @teacher_required
 @require_GET
 def teacher_dashboard(request):
-    modules = ("Course Management", "Course Material Management", "MCQ Generation",
-               "MCQ Review and Approval", "Student Performance", "Feedback Moderation", "Past-Paper Analysis")
-    return render(request, "accounts/teacher_dashboard.html", {"modules": modules})
+    modules = (
+        "Course Management",
+        "Course Material Management",
+        "MCQ Generation",
+        "MCQ Review and Approval",
+        "Student Performance",
+        "Feedback Moderation",
+        "Past-Paper Analysis",
+    )
+
+    return render(
+        request,
+        "accounts/teacher_dashboard.html",
+        {
+            "modules": modules,
+            "course_management_url": reverse("courses:course_list"),
+        },
+    )
+
 
 
 @never_cache

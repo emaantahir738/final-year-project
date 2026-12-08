@@ -4,8 +4,22 @@
   <div class="actions"><a href="{% url 'accounts:profile' %}">My Profile</a>
     <a href="{% url 'accounts:password_change' %}">Change password</a></div>
 </section>
+
 <ul class="modules">
   {% for module in modules %}
-    <li><strong>{{ module }}</strong><span>Coming Soon</span></li>
+    <li>
+      {% if module == "Course Management" %}
+        <strong>
+          <a href="{{ course_management_url }}">
+            {{ module }}
+          </a>
+        </strong>
+        <span>Open</span>
+      {% else %}
+        <strong>{{ module }}</strong>
+        <span>Coming Soon</span>
+      {% endif %}
+    </li>
   {% endfor %}
 </ul>
+
