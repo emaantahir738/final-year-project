@@ -12,8 +12,32 @@
 <body>
   <a class="visually-hidden-focusable" href="#main">Skip to content</a>
   {% include 'includes/navbar.html' %}
+  {% if user.is_authenticated %}
+    {% if user.userprofile.role == "TEACHER" or user.is_superuser %}
+        <li class="nav-item">
+            <a class="nav-link" href="{% url 'courses:course_list' %}">
+                Manage Courses
+            </a>
+        </li>
+    {% endif %}
+{% endif %}
   <main id="main" class="container py-5" tabindex="-1">
     {% include 'includes/messages.html' %}
+    {% if messages %}
+<div class="container mt-3">
+    {% for message in messages %}
+        <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show"
+             role="alert">
+            {{ message }}
+            <button type="button"
+                    class="btn-close"
+                    data-bs-dismiss="alert"
+                    aria-label="Close">
+            </button>
+        </div>
+    {% endfor %}
+</div>
+{% endif %}
     {% block content %}{% endblock %}
   </main>
   {% include 'includes/footer.html' %}
