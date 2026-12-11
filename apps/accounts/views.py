@@ -91,6 +91,9 @@ def student_dashboard(request):
 
 @teacher_required
 @require_GET
+
+@teacher_required
+@require_GET
 def teacher_dashboard(request):
     modules = (
         "Course Management",
@@ -108,9 +111,9 @@ def teacher_dashboard(request):
         {
             "modules": modules,
             "course_management_url": reverse("courses:course_list"),
+            "document_management_url": reverse("courses:document_list"),
         },
     )
-
 
 
 @never_cache

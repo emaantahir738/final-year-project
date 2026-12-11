@@ -7,10 +7,16 @@ from django.http.request import split_domain_port
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-# Private academic document storage
+# PDF upload configuration
+
 PRIVATE_MEDIA_ROOT = BASE_DIR / "data" / "private_media"
-# PDF upload limits
-PDF_MAX_SIZE_MB = 25*1024*1024
+PDF_MAX_SIZE_MB = int(
+    os.getenv("PDF_MAX_SIZE_MB", "25")
+)
+PDF_MAX_PAGES = int(
+    os.getenv("PDF_MAX_PAGES", "600")
+)
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 PDF_ALLOWED_EXTENSIONS = {".pdf"}
 PDF_MAX_PAGES = 600
 load_dotenv(BASE_DIR / ".env")

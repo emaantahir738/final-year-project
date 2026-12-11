@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <h2>Course Material Management</h2>
+
+    <p class="text-muted">
+        Upload and manage academic PDF handouts.
+    </p>
+
+    <div class="card mb-4">
+
+        <div class="card-body">
+
+            <h5>Upload New Handout</h5>
+
+            {% for course in courses %}
+
+            <a href="{% url 'courses:document_upload' course.id %}"
+               class="btn btn-outline-success mb-2">
+
+                Upload - {{ course.code }}
+
+            </a>
+
+            {% empty %}
+
+            <p>No active courses available.</p>
+
+            <a href="{% url 'courses:course_create' %}"
+               class="btn btn-success">
+
+                Create Course
+
+            </a>
+
+            {% endfor %}
+
+        </div>
+
+    </div>
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <h5>Uploaded Documents</h5>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover">
+
+                    <thead>
+
+                        <tr>
+                            <th>Course</th>
+                            <th>Filename</th>
+                            <th>Pages</th>
+                            <th>Status</th>
+                            <th>Uploaded</th>
+                            <th>Actions</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        {% for document in documents %}
+
+                        <tr>
+
+                            <td>
+                                {{ document.course.code }}
+                            </td>
+
+                            <td>
+                                {{ document.original_filename }}
+                            </td>
+
+                            <td>
+                                {{ document.total_pages }}
+                            </td>
+
+                            <td>
+
+                                <span class="badge bg-secondary">
+
+                                    {{ document.get_status_display }}
+
+                                </span>
+
+                            </td>
+
+                            <td>
+                                {{ document.uploaded_at|date:"d M Y H:i" }}
+                            </td>
+
+                            <td>
+
+                                <a href="{% url 'courses:document_detail' document.course_id document.id %}"
+                                   class="btn btn-sm btn-outline-primary">
+
+                                    View
+
+                                </a>
+
+                                <a href="{% url 'courses:document_download' document.course_id document.id %}"
+                                   class="btn btn-sm btn-outline-success">
+
+                                    Download
+
+                                </a>
+
+                            </td>
+
+                        </tr>
+
+                        {% empty %}
+
+                        <tr>
+
+                            <td colspan="6"
+                                class="text-center text-muted py-4">
+
+                                No documents have been uploaded.
+
+                            </td>
+
+                        </tr>
+
+                        {% endfor %}
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

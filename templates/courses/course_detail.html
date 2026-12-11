@@ -66,6 +66,112 @@
         </div>
 
     </div>
+    <!-- Course Handouts -->
+
+<div class="card shadow-sm mb-4">
+
+    <div class="card-body">
+
+        <div class="d-flex justify-content-between
+                    align-items-center mb-3">
+
+            <h3>Course Handouts</h3>
+
+            {% if course.is_active %}
+
+            <a href="{% url 'courses:document_upload' course.id %}"
+               class="btn btn-success">
+
+                Upload PDF
+
+            </a>
+
+            {% endif %}
+
+        </div>
+
+        <div class="table-responsive">
+
+            <table class="table table-hover">
+
+                <thead>
+
+                    <tr>
+                        <th>Filename</th>
+                        <th>Pages</th>
+                        <th>Size</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+                    {% for document in documents %}
+
+                    <tr>
+
+                        <td>
+                            {{ document.original_filename }}
+                        </td>
+
+                        <td>
+                            {{ document.total_pages }}
+                        </td>
+
+                        <td>
+                            {{ document.file_size|filesizeformat }}
+                        </td>
+
+                        <td>
+                            {{ document.get_status_display }}
+                        </td>
+
+                        <td>
+
+                            <a href="{% url 'courses:document_detail' course.id document.id %}"
+                               class="btn btn-sm btn-outline-primary">
+
+                                View
+
+                            </a>
+
+                            <a href="{% url 'courses:document_download' course.id document.id %}"
+                               class="btn btn-sm btn-outline-success">
+
+                                Download
+
+                            </a>
+
+                        </td>
+
+                    </tr>
+
+                    {% empty %}
+
+                    <tr>
+
+                        <td colspan="5"
+                            class="text-center text-muted">
+
+                            No PDF handouts uploaded.
+
+                        </td>
+
+                    </tr>
+
+                    {% endfor %}
+
+                </tbody>
+
+            </table>
+
+        </div>
+
+    </div>
+
+</div>
 
     <!-- Lectures -->
 

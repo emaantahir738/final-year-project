@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <a href="{% url 'courses:document_list' %}"
+       class="btn btn-outline-secondary mb-3">
+
+        Back to Documents
+
+    </a>
+
+    <div class="card shadow-sm mb-4">
+
+        <div class="card-body">
+
+            <h2>{{ document.original_filename }}</h2>
+
+            <p class="text-muted">
+                {{ course.code }} - {{ course.title }}
+            </p>
+
+            <table class="table">
+
+                <tr>
+                    <th>Document Type</th>
+                    <td>{{ document.get_document_type_display }}</td>
+                </tr>
+
+                <tr>
+                    <th>Original Filename</th>
+                    <td>{{ document.original_filename }}</td>
+                </tr>
+
+                <tr>
+                    <th>File Size</th>
+                    <td>{{ document.file_size|filesizeformat }}</td>
+                </tr>
+
+                <tr>
+                    <th>Total Pages</th>
+                    <td>{{ document.total_pages }}</td>
+                </tr>
+
+                <tr>
+                    <th>Status</th>
+                    <td>{{ document.get_status_display }}</td>
+                </tr>
+
+                <tr>
+                    <th>Uploaded By</th>
+                    <td>{{ document.uploaded_by }}</td>
+                </tr>
+
+                <tr>
+                    <th>Uploaded At</th>
+                    <td>{{ document.uploaded_at }}</td>
+                </tr>
+
+                <tr>
+                    <th>SHA-256</th>
+
+                    <td class="text-break">
+
+                        <code>{{ document.file_hash }}</code>
+
+                    </td>
+                </tr>
+
+            </table>
+
+            <a href="{% url 'courses:document_download' course.id document.id %}"
+               class="btn btn-success">
+
+                Download Original PDF
+
+            </a>
+
+            <a href="{% url 'courses:course_detail' course.id %}"
+               class="btn btn-outline-secondary">
+
+                View Course
+
+            </a>
+
+        </div>
+
+    </div>
+
+    {% if job %}
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <h4>Processing Job</h4>
+
+            <p>Job ID: {{ job.id }}</p>
+
+            <p>Status: {{ job.get_status_display }}</p>
+
+            <p>Stage: {{ job.get_current_stage_display }}</p>
+
+            <div class="progress mb-3">
+
+                <div class="progress-bar"
+                     role="progressbar"
+                     style="width: {{ job.progress }}%;"
+                     aria-valuenow="{{ job.progress }}"
+                     aria-valuemin="0"
+                     aria-valuemax="100">
+
+                    {{ job.progress }}%
+
+                </div>
+
+            </div>
+
+            {% if job.status == "pending" %}
+
+            <div class="alert alert-info">
+
+                The PDF has been validated and stored.
+                The processing job is waiting for the
+                document processing engine.
+
+            </div>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+    {% endif %}
+
+</div>
+
+{% endblock %}

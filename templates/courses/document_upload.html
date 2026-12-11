@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="container py-4">
+
+    <a href="{% url 'courses:course_detail' course.id %}"
+       class="btn btn-outline-secondary mb-3">
+        Back to Course
+    </a>
+
+    <div class="card shadow-sm">
+
+        <div class="card-body">
+
+            <h2>Upload PDF Handout</h2>
+
+            <p class="text-muted">
+                {{ course.code }} - {{ course.title }}
+            </p>
+
+            <div class="alert alert-info">
+
+                <strong>Upload Requirements</strong>
+
+                <ul class="mb-0 mt-2">
+                    <li>Only PDF files are accepted.</li>
+                    <li>Maximum size: {{ max_size_mb }} MB.</li>
+                    <li>Maximum pages: {{ max_pages }}.</li>
+                    <li>Password-protected PDFs are not allowed.</li>
+                    <li>Duplicate documents are not allowed.</li>
+                </ul>
+
+            </div>
+
+            <form method="post"
+                  enctype="multipart/form-data">
+
+                {% csrf_token %}
+
+                {% for error in form.non_field_errors %}
+
+                <div class="alert alert-danger">
+                    {{ error }}
+                </div>
+
+                {% endfor %}
+
+                <div class="mb-3">
+
+                    <label for="{{ form.file.id_for_label }}"
+                           class="form-label">
+
+                        Select PDF Handout
+
+                    </label>
+
+                    {{ form.file }}
+
+                    {% for error in form.file.errors %}
+
+                    <div class="alert alert-danger mt-2">
+                        {{ error }}
+                    </div>
+
+                    {% endfor %}
+
+                </div>
+
+                <button type="submit"
+                        class="btn btn-success">
+
+                    Upload PDF
+
+                </button>
+
+                <a href="{% url 'courses:course_detail' course.id %}"
+                   class="btn btn-outline-secondary">
+
+                    Cancel
+
+                </a>
+
+            </form>
+
+        </div>
+
+    </div>
+
+</div>
+
+{% endblock %}

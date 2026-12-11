@@ -8,17 +8,35 @@
 <ul class="modules">
   {% for module in modules %}
     <li>
-      {% if module == "Course Management" %}
-        <strong>
-          <a href="{{ course_management_url }}">
+      
+{% if module == "Course Management" %}
+    <strong>
+        <a href="{{ course_management_url }}">
             {{ module }}
-          </a>
-        </strong>
-        <span>Open</span>
-      {% else %}
-        <strong>{{ module }}</strong>
-        <span>Coming Soon</span>
-      {% endif %}
+        </a>
+    </strong>
+    <span>Open</span>
+
+
+{% elif module == "Course Material Management" %}
+
+    <p class="text-muted small">
+        Upload and manage PDF handouts.
+    </p>
+
+    <a href="{% url 'courses:document_list' %}"
+       class="btn btn-outline-success btn-sm">
+
+        Manage Documents
+
+    </a>
+
+
+{% else %}
+    <strong>{{ module }}</strong>
+    <span>Coming Soon</span>
+{% endif %}
+
     </li>
   {% endfor %}
 </ul>

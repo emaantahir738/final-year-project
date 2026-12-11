@@ -98,4 +98,29 @@ path(
         views.topic_edit,
         name="topic_edit",
     ),
+    # Document management URLs
+
+path(
+    "materials/",
+    views.document_list,
+    name="document_list",
+),
+
+path(
+    "<int:course_id>/documents/upload/",
+    views.document_upload,
+    name="document_upload",
+),
+
+path(
+    "<int:course_id>/documents/<int:document_id>/",
+    views.document_detail,
+    name="document_detail",
+),
+
+path(
+    "<int:course_id>/documents/<int:document_id>/download/",
+    views.document_download,
+    name="document_download",
+),
 ]

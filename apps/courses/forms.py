@@ -167,3 +167,19 @@ class TopicForm(BaseCatalogueForm):
             )
 
         return title
+class DocumentUploadForm(forms.Form):
+
+    file = forms.FileField(
+        label="PDF Handout",
+        required=True,
+        help_text=(
+            "Select a valid, unencrypted PDF handout."
+        ),
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "form-control",
+                "accept": ".pdf,application/pdf",
+            }
+        ),
+    )
+        
