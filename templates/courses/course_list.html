@@ -2,7 +2,7 @@
 
 {% block content %}
 
-<div class="container py-4">
+<div class="container course-management py-4">
 
     <div class="d-flex justify-content-between
                 align-items-center mb-4">
@@ -29,26 +29,28 @@
 
             <div class="table-responsive">
 
-                <table class="table table-hover">
+                <table class="table table-hover align-middle course-list">
 
                     <thead>
                         <tr>
                             <th>Course Code</th>
                             <th>Course Title</th>
                             <th>Status</th>
-                            <th>Actions</th>
+                            <th class="course-actions-heading">Actions</th>
+                            <th scope="col" class="text-center">Enrollment</th>
                         </tr>
                     </thead>
 
                     <tbody>
 
                         {% for course in courses %}
+                        {% url 'courses:course_detail' course.id as detail_url %}
 
                         <tr>
 
-                            <td>{{ course.code }}</td>
+                            <td><a href="{{ detail_url }}">{{ course.code }}</a></td>
 
-                            <td>{{ course.title }}</td>
+                            <td><a href="{{ detail_url }}">{{ course.title }}</a></td>
 
                             <td>
 
@@ -70,65 +72,62 @@
 
                             <td>
 
-                                <a href="{% url 'courses:course_detail' course.id %}"
-                                   class="btn btn-sm btn-outline-primary">
-                                    View
-                                </a>
+                                <div class="d-flex flex-wrap flex-xl-nowrap align-items-center gap-2">
+                                    <a href="{{ detail_url }}"
+                                       class="btn btn-outline-primary">
+                                        View
+                                    </a>
 
-                                {% if course.is_active %}
+                                    {% if course.is_active %}
 
-                                <a href="{% url 'courses:course_edit' course.id %}"
-                                   class="btn btn-sm btn-outline-secondary">
-                                    Edit
-                                </a>
+                                    <a href="{% url 'courses:course_edit' course.id %}"
+                                       class="btn btn-outline-secondary">
+                                        Edit
+                                    </a>
 
-                                <form method="post"
-                                      action="{% url 'courses:course_archive' course.id %}"
-                                      class="d-inline">
+                                    <a href="{% url 'courses:course_duplicate' course.id %}"
+                                       class="btn btn-outline-primary">
+                                        Duplicate
+                                    </a>
 
-                                    {% csrf_token %}
+                                    <form method="post"
+                                          action="{% url 'courses:course_archive' course.id %}">
 
-                                    <button type="submit"
-                                            class="btn btn-sm btn-outline-danger"
-                                            onclick="return confirm('Archive this course?')">
-                                        Archive
-                                    </button>
+                                        {% csrf_token %}
 
-                                </form>
+                                        <button type="submit"
+                                                class="btn btn-outline-danger"
+                                                onclick="return confirm('Archive this course?')">
+                                            Archive
+                                        </button>
 
-                                {% else %}
+                                    </form>
 
-                                <form method="post"
-                                      action="{% url 'courses:course_restore' course.id %}"
-                                      class="d-inline">
+                                    {% else %}
 
-                                    {% csrf_token %}
+                                    <form method="post"
+                                          action="{% url 'courses:course_restore' course.id %}">
 
-                                    <button type="submit"
-                                            class="btn btn-sm btn-outline-success">
-                                        Restore
-                                    </button>
+                                        {% csrf_token %}
 
-                                </form>
+                                        <button type="submit"
+                                                class="btn btn-outline-success">
+                                            Restore
+                                        </button>
 
-                                {% endif %}
-                                <form method="post"
-      action="{% url 'courses:course_delete' course.id %}"
-      class="d-inline">
+                                    </form>
 
-    {% csrf_token %}
-
-    <button type="submit"
-            class="btn btn-sm btn-danger"
-            onclick="return confirm('Permanently delete this course and all its lectures and topics? This action cannot be undone.')">
-
-        Delete
-
-    </button>
-
-</form>
-
+                                    {% endif %}
+                                    <form method="post" action="{% url 'courses:course_delete' course.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-danger"
+                                                onclick="return confirm('Permanently delete this course and all its lectures and topics? This action cannot be undone.')">
+                                            Delete
+                                        </button>
+                                    </form>
+                                </div>
                             </td>
+                            <td class="text-center">{{ course.enrollment_count }}</td>
 
                         </tr>
 

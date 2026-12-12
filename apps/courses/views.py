@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
+from django.db.models import Count, Q
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -21,7 +22,9 @@ from openai import OpenAIError, RateLimitError
 from pydantic import ValidationError as SchemaError
 
 from apps.accounts.limits import retry_after
+from apps.accounts.models import UserProfile
 from apps.ingestion.services.handouts import HANDOUT_VERSION, import_handout
+from .duplication import copy_course, suggested_code
 from .forms import (
     CourseForm,
     LectureForm,
@@ -85,7 +88,11 @@ def save_catalogue_object(form, instance):
 @require_GET
 def course_list(request):
 
-    courses = managed_courses(request.user)
+    courses = managed_courses(request.user).annotate(
+        enrollment_count=Count(
+            "students", filter=Q(students__profile__role=UserProfile.Role.STUDENT),
+        ),
+    )
 
     return render(
         request,
@@ -226,6 +233,39 @@ def course_create(request):
             ),
         },
     )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def course_duplicate(request, course_id):
+    source = get_managed_course(request.user, course_id)
+    require_active_course(source)
+    if request.method == "POST":
+        form = CourseForm(request.POST)
+        if form.is_valid():
+            try:
+                course = copy_course(source, form.save(commit=False), request.user)
+            except IntegrityError:
+                form.add_error(None, "Could not copy the course. Check the course code and try again.")
+            else:
+                messages.success(request, f"Created {course.code} from {source.code}.")
+                return redirect("courses:course_detail", course_id=course.pk)
+    else:
+        form = CourseForm(initial={
+            "code": suggested_code(source.code),
+            "title": f"Copy of {source.title}"[:Course._meta.get_field("title").max_length],
+            "description": source.description,
+        })
+    return render(request, "courses/catalogue_form.html", {
+        "form": form,
+        "page_title": f"Duplicate {source.code}",
+        "form_description": (
+            "The new course will have independent copies of all lectures and topics. "
+            "Uploaded files and processing history will stay with the original course."
+        ),
+        "submit_label": "Duplicate Course",
+        "cancel_url": reverse("courses:course_list"),
+    })
 
 
 @login_required

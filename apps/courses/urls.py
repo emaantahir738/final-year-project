@@ -52,6 +52,12 @@ path(
     ),
 
     path(
+        "<int:course_id>/duplicate/",
+        views.course_duplicate,
+        name="course_duplicate",
+    ),
+
+    path(
         "<int:course_id>/edit/",
         views.course_edit,
         name="course_edit",

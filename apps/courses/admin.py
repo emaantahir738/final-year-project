@@ -61,6 +61,8 @@ class TopicInline(admin.TabularInline):
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
 
+    filter_horizontal = ("students",)
+
     list_display = (
         "id",
         "code",
@@ -110,6 +112,8 @@ class CourseAdmin(admin.ModelAdmin):
                 "is_active",
             )
         }),
+
+        ("Enrollment", {"fields": ("students",)}),
 
         ("Timestamps", {
             "fields": (
