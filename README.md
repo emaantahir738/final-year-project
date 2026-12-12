@@ -29,10 +29,9 @@ This project is being developed as a BS Computer Science Final Year Project (FYP
 | Frontend | HTML, CSS, JavaScript, Bootstrap |
 | Database | SQLite |
 | PDF Processing | PyMuPDF, pdfplumber |
-| Embeddings | Sentence Transformers |
 | Vector Search | FAISS |
 | Keyword Search | BM25 |
-| Generative AI | LLM API |
+| Generative AI | OpenAI GPT-4.1 mini |
 | Containerization | Docker, Docker Compose |
 | CI/CD | GitHub Actions |
 | Version Control | Git, GitHub |
@@ -70,10 +69,12 @@ python -c "from pathlib import Path; import secrets; Path('.env').open('x').writ
 
 python manage.py migrate
 python manage.py check
-python manage.py runserver 127.0.0.1:8000
+python manage.py runserver
 ```
 
-Open <http://127.0.0.1:8000/>. Bootstrap is bundled locally. No frontend build or network connection is needed to use the installed application.
+Open <https://127.0.0.1:8000/> or <https://localhost:8000/>. The development server creates a self-signed certificate under `~/.study-assistant/tls` on first use. Browsers may warn until you trust the local certificate. Keep `localhost.key` private. Only the public `localhost.crt` is for trust configuration. The certificate renews after about a year and may require renewed trust. The server accepts HTTPS only. Production uses its own TLS endpoint.
+
+Bootstrap is bundled locally. No frontend build or network connection is needed to use the installed application.
 
 Settings load the local `.env`; process environment variables take precedence. Set `DJANGO_SECRET_KEY` to a private generated value, `DJANGO_DEBUG` to `True` or `False`, and `DJANGO_ALLOWED_HOSTS` to comma-separated hostnames (no scheme or port). The example secret is intentionally rejected. Keep the real environment file, database, and virtual environment out of Git.
 
@@ -87,13 +88,12 @@ Settings load the local `.env`; process environment variables take precedence. S
 In an activated environment, run:
 
 ```bash
-python manage.py createsuperuser
-python manage.py create_teacher
-# Or provide only the non-sensitive fields; the password is still prompted:
-python manage.py create_teacher --username tutor --first-name Alex --last-name Lee --email tutor@example.org
+python manage.py create_superuser --username mumtaz_admin --first-name Muhammad --last-name Mumtaz --email admin@example.org
+python manage.py create_student --username mumtaz_student --first-name Muhammad --last-name Mumtaz --email student@example.org
+python manage.py create_teacher --username mumtaz_teacher --first-name Muhammad --last-name Mumtaz --email tutor@example.org
 ```
 
-Use a secure interactive terminal for the password prompts. Sign in to <http://127.0.0.1:8000/admin/> as the superuser. No default accounts or passwords are installed.
+All three commands accept the same optional flags. Django's built-in `createsuperuser` remains available. Use a secure interactive terminal for the password prompts. Sign in to <https://127.0.0.1:8000/admin/> as the superuser. No default accounts or passwords are installed.
 
 ## Verification
 
@@ -109,10 +109,24 @@ Tests use a separate database and cover validation, atomic provisioning, session
 
 ## Security boundaries
 
-Authentication uses Django sessions, hashed passwords, configured password validators, CSRF-protected forms, POST-only logout, and local redirect validation. Successful and failed sign-ins, logout, and command-based teacher creation generate events without passwords, submitted credentials, or session tokens. Registration, teacher provisioning, and profile edits check email availability case-insensitively at the application level; Django's built-in user table does **not** enforce unique email. Existing and admin-managed data may contain duplicates.
+Authentication uses Django sessions, hashed passwords, configured password validators, CSRF-protected forms, POST-only logout, and local redirect validation. Successful and failed sign-ins, logout, and command-based account creation generate events without passwords, submitted credentials, or session tokens. Registration, command-based provisioning, and profile edits check email availability case-insensitively at the application level; Django's built-in user table does **not** enforce unique email. Existing and admin-managed data may contain duplicates.
 
-This configuration targets localhost HTTP. Before hosting, disable debug, configure HTTPS and Secure session/CSRF cookies, and set deployment-specific secrets and allowed hosts. Rate limiting, MFA, email verification, and password recovery are deferred. No Docker, CI, or cloud services are needed for this PR.
+Local development uses HTTPS and SQLite. See [release checks and deployment instructions](HARDENING.md) for the production settings, shared rate limits, and worker. MFA, email verification and password recovery remain future work.
 
 ## Disclaimer
 
 The system is intended to support academic learning and examination preparation. Past-paper analysis provides guidance based on historical patterns and does not predict or guarantee future examination questions.
+## Handout import
+
+Install requirements, set `OPENAI_API_KEY` in the server's local `.env`, and restart Django.
+Handout generation uses only OpenAI's `gpt-4.1-mini`, with no fallback provider or model.
+
+In an active course, choose **Upload handout** and **Generate lectures and topics**.
+Use a searchable PDF (25 MB, 600 pages maximum). Run OCR on scans first.
+Only upload material you can share with OpenAI: extracted text is sent in batches
+and API usage is billed. Local generation runs during the request by default. To queue locally, set
+`HANDOUT_QUEUE=true` and run `python manage.py process_handouts` in a second terminal.
+Production always queues generation. Refresh the course to see its status.
+The original PDF is saved privately on success. Review the appended lectures and
+topics before choosing **Approve reviewed handout**. Upload the same file again
+to retry a failed queued job. Successful imports cannot be duplicated.

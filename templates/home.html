@@ -1,7 +1,11 @@
 {% extends 'base.html' %}
 {% block content %}
 <section class="intro">
-  <h1>Exam-Aware<br>Study Assistant</h1>
+  {% if user.is_authenticated %}
+    <h1>Welcome{% if user.get_full_name %}, {{ user.get_full_name }}{% endif %}</h1>
+  {% else %}
+    <h1>Exam-Aware<br>Study Assistant</h1>
+  {% endif %}
   <p>A study workspace for students and teachers preparing for examinations.</p>
   <div class="actions">
     {% if user.is_authenticated %}

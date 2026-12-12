@@ -9,11 +9,29 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Private academic document storage
 PRIVATE_MEDIA_ROOT = BASE_DIR / "data" / "private_media"
-# PDF upload limits
-PDF_MAX_SIZE_MB = 25*1024*1024
-PDF_ALLOWED_EXTENSIONS = {".pdf"}
-PDF_MAX_PAGES = 600
 load_dotenv(BASE_DIR / ".env")
+
+
+def positive_int(name, default):
+    try:
+        value = int(os.getenv(name, default))
+        if value > 0:
+            return value
+    except ValueError:
+        pass
+    raise ImproperlyConfigured(f"{name} must be a positive integer.")
+
+
+PDF_MAX_SIZE_MB = positive_int("PDF_MAX_SIZE_MB", 25)
+PDF_MAX_PAGES = positive_int("PDF_MAX_PAGES", 600)
+PDF_MAX_CHARS = positive_int("PDF_MAX_CHARS", 300000)
+AI_MAX_BATCHES = positive_int("AI_MAX_BATCHES", 10)
+HANDOUTS_PER_DAY = positive_int("HANDOUTS_PER_DAY", 10)
+HANDOUT_QUEUE = os.getenv("HANDOUT_QUEUE", "false").lower() == "true"
+LOGIN_ATTEMPTS = positive_int("LOGIN_ATTEMPTS", 20)
+REGISTRATION_ATTEMPTS = positive_int("REGISTRATION_ATTEMPTS", 10)
+STATIC_ROOT = BASE_DIR / "staticfiles"
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
 if not SECRET_KEY or SECRET_KEY == "replace-with-a-local-secret":
     raise ImproperlyConfigured("Set DJANGO_SECRET_KEY to a generated local secret.")
@@ -33,6 +51,7 @@ for host in ALLOWED_HOSTS:
         raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS entries must be hostnames without schemes or ports.")
 
 INSTALLED_APPS = [
+    "config.devserver",  # Override runserver before django.contrib.staticfiles.
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "apps.accounts.apps.AccountsConfig",
@@ -44,10 +63,13 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    # Let CommonMiddleware correct missing trailing slashes before handling 404s.
+    "apps.accounts.middleware.redirect_missing_page",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "apps.accounts.limits.RequestLimits",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 ROOT_URLCONF = "config.urls"

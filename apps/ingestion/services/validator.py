@@ -3,11 +3,10 @@ from pathlib import Path
 
 import pymupdf
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 
-MAX_FILE_SIZE = 25 * 1024 * 1024
-MAX_PAGE_COUNT = 600
 ALLOWED_EXTENSION = ".pdf"
 PDF_SIGNATURE = b"%PDF-"
 
@@ -59,9 +58,9 @@ def validate_pdf(uploaded_file):
             )
 
         # Check 3: File size
-        if uploaded_file.size > MAX_FILE_SIZE:
+        if uploaded_file.size > settings.PDF_MAX_SIZE_MB * 1024 * 1024:
             raise ValidationError(
-                "PDF file size must not exceed 25 MB.",
+                f"PDF file size must not exceed {settings.PDF_MAX_SIZE_MB} MB.",
                 code="file_too_large"
             )
 
@@ -116,9 +115,9 @@ def validate_pdf(uploaded_file):
                     )
 
                 # Check 8: Maximum page count
-                if page_count > MAX_PAGE_COUNT:
+                if page_count > settings.PDF_MAX_PAGES:
                     raise ValidationError(
-                        "The PDF must not exceed 600 pages.",
+                        f"Page limit exceeded (maximum {settings.PDF_MAX_PAGES}).",
                         code="too_many_pages"
                     )
 
@@ -153,4 +152,3 @@ def validate_pdf(uploaded_file):
 
         if uploaded_file is not None:
             uploaded_file.seek(0)
-            

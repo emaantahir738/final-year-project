@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth.decorators import login_required
@@ -9,12 +10,18 @@ from django.shortcuts import (
     render,
 )
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import (
     require_GET,
     require_POST,
     require_http_methods,
 )
 
+from openai import OpenAIError, RateLimitError
+from pydantic import ValidationError as SchemaError
+
+from apps.accounts.limits import retry_after
+from apps.ingestion.services.handouts import HANDOUT_VERSION, import_handout
 from .forms import (
     CourseForm,
     LectureForm,
@@ -23,6 +30,7 @@ from .forms import (
 
 from .models import (
     Course,
+    Document,
     Lecture,
     Topic,
     normalize_title,
@@ -107,8 +115,71 @@ def course_detail(request, course_id):
         {
             "course": course,
             "lectures": lectures,
+            "handouts": course.documents.filter(processing_version=HANDOUT_VERSION).exclude(
+                status__in=["ready", "archived"]
+            ).prefetch_related("processing_jobs"),
+            "queued_uploads": settings.HANDOUT_QUEUE,
+            "pdf_max_mb": settings.PDF_MAX_SIZE_MB,
+            "pdf_max_pages": settings.PDF_MAX_PAGES,
         },
     )
+
+
+@login_required
+@require_POST
+def upload_handout(request, course_id):
+    course = get_managed_course(request.user, course_id)
+    require_active_course(course)
+    wait = retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400)
+    if wait:
+        messages.error(request, "Daily handout limit reached. Please try again tomorrow.")
+        return redirect("courses:course_detail", course_id=course.pk)
+    try:
+        result = import_handout(course, request.user, request.FILES.get("handout"))
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    except RateLimitError as error:
+        if error.code in {"credit_balance_exhausted", "insufficient_quota"}:
+            messages.error(request, "OpenAI API credits or quota are exhausted. Ask the account owner to check API billing before retrying.")
+        else:
+            messages.error(request, "OpenAI's request limit was reached. Wait a moment and try again.")
+    except (OpenAIError, SchemaError):
+        messages.error(request, "OpenAI could not generate the outline. Check the API key, model and quota, then retry.")
+    except (IntegrityError, Course.DoesNotExist):
+        messages.error(request, "The course changed during generation. Check the course before retrying.")
+        return redirect("courses:course_list")
+    except OSError:
+        messages.error(request, "The handout could not be saved. Check private storage.")
+    else:
+        if result is None:
+            messages.success(request, "Handout queued. Refresh this page to check progress.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        lectures, topics = result
+        messages.success(request, f"Ready for review: {lectures} lecture{'s' if lectures != 1 else ''} and {topics} topic{'s' if topics != 1 else ''}.")
+    return redirect("courses:course_detail", course_id=course.pk)
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def approve_handout(request, course_id, document_id):
+    course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
+    require_active_course(course)
+    document = get_object_or_404(
+        course.documents.select_for_update(), pk=document_id,
+        processing_version=HANDOUT_VERSION, status=Document.Status.NEEDS_REVIEW,
+    )
+    job = get_object_or_404(document.processing_jobs, status="succeeded")
+    ids = job.processing_report["lecture_ids"]
+    lectures = course.lectures.filter(pk__in=ids)
+    lectures.update(is_verified=True)
+    Topic.objects.filter(lecture__in=lectures).update(is_verified=True)
+    document.approved_by = request.user
+    document.approved_at = timezone.now()
+    document.status = Document.Status.READY
+    document.save(update_fields=["approved_by", "approved_at", "status"])
+    messages.success(request, "Handout approved.")
+    return redirect("courses:course_detail", course_id=course.pk)
 
 
 @login_required

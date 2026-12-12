@@ -1,5 +1,6 @@
 from unittest.mock import patch
 
+from django.test import override_settings
 from django.urls import reverse
 
 from .support import AccountTestCase, PASSWORD, Role, User, UserProfile, make_account, registration_data
@@ -22,6 +23,7 @@ class RegistrationTests(AccountTestCase):
         self.assertNotEqual(user.password, PASSWORD)
         self.assertTrue(user.check_password(PASSWORD))
 
+    @override_settings(REGISTRATION_ATTEMPTS=20)
     def test_invalid_inputs_do_not_create_records(self):
         make_account("taken")
         cases = [
