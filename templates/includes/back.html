@@ -1,0 +1,11 @@
+{% with page=request.resolver_match.url_name %}
+  {% if page and page != 'home' and page != 'course_detail' %}
+    {% url 'home' as destination %}
+    {% if page == 'profile_edit' or page == 'password_change' %}
+      {% url 'accounts:profile' as destination %}
+    {% elif page == 'course_list' or page == 'profile' and user.profile %}
+      {% url 'accounts:dashboard' as destination %}
+    {% endif %}
+    <a class="back-link" href="{{ cancel_url|default:destination }}">&larr; Back</a>
+  {% endif %}
+{% endwith %}

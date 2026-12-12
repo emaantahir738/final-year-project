@@ -13,6 +13,18 @@ class AuthorizationTests(AccountTestCase):
         cls.legacy = make_account("legacy", is_staff=True)
         cls.admin = make_account("admin", is_staff=True, is_superuser=True)
 
+    def test_personalized_home_and_dashboard_navigation(self):
+        for user, page in [(self.student, "student_dashboard"), (self.teacher, "teacher_dashboard")]:
+            user.first_name, user.last_name = "Mira", "Ahmed"
+            user.save()
+            self.client.force_login(user)
+            home = self.client.get(reverse("home"))
+            dashboard = self.client.get(reverse("accounts:" + page))
+            self.assertContains(home, "Welcome, Mira Ahmed")
+            self.assertContains(dashboard, "Welcome, Mira Ahmed")
+            self.assertContains(dashboard, f'class="back-link" href="{reverse("home")}"')
+            self.assertNotContains(home, 'class="back-link"')
+
     def test_anonymous_protected_routes(self):
         for name in ("student_dashboard", "teacher_dashboard", "dashboard", "profile", "profile_edit", "password_change"):
             with self.subTest(name=name):
@@ -55,6 +67,15 @@ class AuthorizationTests(AccountTestCase):
         self.client.force_login(self.admin)
         self.assertEqual(self.client.post(url, update).status_code, 302)
         self.assertEqual(UserProfile.objects.get(pk=profile.pk).role, Role.TEACHER)
+
+    def test_invalid_links_redirect_to_own_dashboard(self):
+        for user, page in [(self.student, "student_dashboard"), (self.teacher, "teacher_dashboard")]:
+            self.client.force_login(user)
+            for path in ("/invalid", "/accounts/not-a-route/", "/courses/missing/link/"):
+                with self.subTest(user=user, path=path):
+                    self.assertRedirects(self.client.get(path), reverse("accounts:" + page))
+            self.assertEqual(self.client.post("/invalid/").status_code, 404)
+            self.assertEqual(self.client.get("/invalid/", HTTP_ACCEPT="application/json").status_code, 404)
 
     def test_missing_resource_and_unsupported_methods(self):
         self.assertEqual(self.client.get("/accounts/not-a-route/").status_code, 404)

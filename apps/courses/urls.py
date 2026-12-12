@@ -71,7 +71,10 @@ path(
         name="course_restore",
     ),
 
+    path("<int:course_id>/handouts/<int:document_id>/approve/", views.approve_handout, name="approve_handout"),
+
     # Lecture URLs
+    path("<int:course_id>/handouts/", views.upload_handout, name="upload_handout"),
 
     path(
         "<int:course_id>/lectures/create/",

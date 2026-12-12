@@ -27,3 +27,10 @@ def make_account(username, role=None, **extra):
 @override_settings(PASSWORD_HASHERS=["django.contrib.auth.hashers.MD5PasswordHasher"])
 class AccountTestCase(TestCase):
     """Use a fast test-only hasher in the isolated database."""
+
+    def run(self, result=None):
+        with override_settings(CACHES={"default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": self.id(),
+        }}):
+            return super().run(result)

@@ -1,6 +1,6 @@
 <section class="intro">
   <p class="role">{{ user.profile.get_role_display }} Dashboard</p>
-  <h1>Welcome, {{ user.get_short_name|default:user.username }}</h1>
+  <h1>Welcome{% if user.get_full_name %}, {{ user.get_full_name }}{% endif %}</h1>
   <div class="actions"><a href="{% url 'accounts:profile' %}">My Profile</a>
     <a href="{% url 'accounts:password_change' %}">Change password</a></div>
 </section>
@@ -8,6 +8,7 @@
 <ul class="modules">
   {% for module in modules %}
     <li>
+      <i class="bi {% if module == 'Course Management' %}bi-journal-bookmark-fill{% else %}bi-clock{% endif %}" aria-hidden="true"></i>
       {% if module == "Course Management" %}
         <strong>
           <a href="{{ course_management_url }}">

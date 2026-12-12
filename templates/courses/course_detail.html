@@ -67,6 +67,51 @@
 
     </div>
 
+    {% if course.is_active %}
+    <form method="post" enctype="multipart/form-data" id="handout-form" data-queued="{{ queued_uploads|yesno:'true,false' }}"
+          action="{% url 'courses:upload_handout' course.id %}" class="card p-3 mb-4">
+        {% csrf_token %}
+        <label for="handout" class="fw-bold mb-1">Upload handout</label>
+        <p class="small text-secondary">
+            Text PDF only ({{ pdf_max_mb }} MB, {{ pdf_max_pages }} pages max). Extracted text is sent to OpenAI.
+            New lectures and topics are appended for review.
+            {% if queued_uploads %}Refresh this page after upload to check progress.{% endif %}
+        </p>
+        <div class="d-flex gap-2 flex-wrap">
+            <input class="form-control flex-fill w-auto" type="file" name="handout"
+                   id="handout" accept=".pdf,application/pdf" required>
+            <button class="btn btn-primary" type="submit">
+                <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Generate lectures and topics
+            </button>
+        </div>
+    </form>
+    {% endif %}
+
+    {% for handout in handouts %}
+    <section class="card p-3 mb-3">
+        <strong>{{ handout.original_filename }} ? {{ handout.get_status_display }}</strong>
+        {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
+        {% if handout.status == "needs_review" and course.is_active %}
+            {% for job in handout.processing_jobs.all %}
+                {% if job.processing_report.lecture_ids %}
+                    <p>Review the following lectures and their topics before approving.</p>
+                    <ul>
+                    {% for lecture in lectures %}
+                        {% if lecture.pk in job.processing_report.lecture_ids %}
+                        <li><a href="#lecture-{{ lecture.pk }}">{{ lecture.title }}</a></li>
+                        {% endif %}
+                    {% endfor %}
+                    </ul>
+                    <form method="post" action="{% url 'courses:approve_handout' course.pk handout.pk %}">
+                        {% csrf_token %}
+                        <button class="btn btn-primary" type="submit">Approve reviewed handout</button>
+                    </form>
+                {% endif %}
+            {% endfor %}
+        {% endif %}
+    </section>
+    {% endfor %}
+
     <!-- Lectures -->
 
     <div class="d-flex justify-content-between
@@ -89,7 +134,7 @@
 
     {% for lecture in lectures %}
 
-    <div class="card shadow-sm mb-3">
+    <div id="lecture-{{ lecture.pk }}" class="card shadow-sm mb-3">
 
         <div class="card-header">
 
