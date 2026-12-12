@@ -9,6 +9,7 @@ from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
 
+from apps.accounts.models import UserProfile
 from .storage import private_document_storage
 
 
@@ -63,6 +64,13 @@ class Course(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="created_courses",
+    )
+
+    students = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        related_name="enrolled_courses",
+        limit_choices_to={"profile__role": UserProfile.Role.STUDENT},
+        blank=True,
     )
 
     is_active = models.BooleanField(default=True)
