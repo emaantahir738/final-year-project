@@ -11,7 +11,9 @@ from django.utils import timezone
 from apps.courses.models import Document
 from apps.courses.permissions import managed_courses, require_active_course
 from apps.ingestion.models import ProcessingJob
-from apps.ingestion.services.handouts import HANDOUT_VERSION, generate_outline, read_pages, save_outline
+from apps.ingestion.services.handouts import (
+    HANDOUT_VERSION, UnreadableHandout, generate_outline, read_pages, save_outline,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +39,7 @@ def claim():
 
 
 @transaction.atomic
-def fail(job):
-    message = "Generation failed. Check the PDF and upload it again to retry."
+def fail(job, message="Generation failed. Check the PDF and upload it again to retry."):
     changed = ProcessingJob.objects.filter(pk=job.pk, status="running", worker_token=job.worker_token).update(
         status=ProcessingJob.Status.FAILED, completed_at=timezone.now(), error_message=message,
     )
@@ -66,8 +67,10 @@ class Command(BaseCommand):
                     course = managed_courses(document.uploaded_by).get(pk=document.course_id)
                     require_active_course(course)
                     with document.file.open("rb") as upload:
-                        text = read_pages(upload)
-                    save_outline(job, generate_outline(text))
+                        text, skipped = read_pages(upload)
+                    save_outline(job, generate_outline(text), skipped)
+                except UnreadableHandout as error:
+                    fail(job, error.messages[0])
                 except Exception as error:
                     logger.error("Handout job %s failed (%s)", job.pk, type(error).__name__)
                     fail(job)

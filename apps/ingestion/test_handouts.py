@@ -132,6 +132,38 @@ class HandoutTests(AccountTestCase):
         self.assertEqual(self.course.documents.get().status, Document.Status.NEEDS_REVIEW)
         self.assertEqual(self.course.lectures.count(), 1)
 
+    def test_scanned_pdf_uses_real_ocr(self):
+        with pymupdf.open() as source, pymupdf.open() as scanned:
+            page = source.new_page(width=480, height=200)
+            page.insert_text((40, 100), "Computer Science", fontsize=36)
+            image = page.get_pixmap(dpi=160)
+            scan = scanned.new_page(width=480, height=200)
+            scan.insert_image(scan.rect, pixmap=image)
+            self.assertFalse(scan.get_text().strip())
+            upload = SimpleUploadedFile("scan.pdf", scanned.tobytes(), "application/pdf")
+        self.client.post(self.url, {"handout": upload})
+        self.parse.assert_called_once()
+        self.assertIn("Computer Science", self.parse.call_args.kwargs["input"])
+
+    def test_graphic_cover_does_not_block_later_pages(self):
+        with pymupdf.open() as pdf:
+            cover = pdf.new_page()
+            cover.draw_rect((20, 20, 80, 80), fill=(0, 0, 1))
+            pdf.new_page().insert_text((50, 50), "Readable chapter")
+            upload = SimpleUploadedFile("cover.pdf", pdf.tobytes(), "application/pdf")
+        response = self.client.post(self.url, {"handout": upload}, follow=True)
+        self.assertIn("[Page 2]", self.parse.call_args.kwargs["input"])
+        self.assertContains(response, "OCR could not read")
+        self.assertEqual(self.course.documents.get().processing_jobs.get().processing_report["skipped_pages"], [1])
+
+    def test_unreadable_document_stops_before_ai(self):
+        with pymupdf.open() as pdf:
+            pdf.new_page()
+            upload = SimpleUploadedFile("blank.pdf", pdf.tobytes(), "application/pdf")
+        response = self.client.post(self.url, {"handout": upload}, follow=True)
+        self.assertContains(response, "No readable text")
+        self.parse.assert_not_called()
+
     def test_invalid_file_and_api_failure_leave_no_records(self):
         self.client.post(self.url, {"handout": SimpleUploadedFile("bad.pdf", b"bad")})
         self.parse.assert_not_called()

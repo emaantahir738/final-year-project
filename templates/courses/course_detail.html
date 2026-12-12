@@ -73,7 +73,7 @@
         {% csrf_token %}
         <label for="handout" class="fw-bold mb-1">Upload handout</label>
         <p class="small text-secondary">
-            Text PDF only ({{ pdf_max_mb }} MB, {{ pdf_max_pages }} pages max). Extracted text is sent to OpenAI.
+            Searchable PDF or English scan ({{ pdf_max_mb }} MB, {{ pdf_max_pages }} pages max). Extracted text is sent to OpenAI.
             New lectures and topics are appended for review.
             {% if queued_uploads %}Refresh this page after upload to check progress.{% endif %}
         </p>
@@ -93,6 +93,12 @@
         {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
         {% if handout.status == "needs_review" and course.is_active %}
             {% for job in handout.processing_jobs.all %}
+                {% if job.processing_report.skipped_pages %}
+                    <p class="alert alert-warning">
+                        OCR could not read these pages and left them out of the outline:
+                        {{ job.processing_report.skipped_pages|join:", " }}.
+                    </p>
+                {% endif %}
                 {% if job.processing_report.lecture_ids %}
                     <p>Review the following lectures and their topics before approving.</p>
                     <ul>
