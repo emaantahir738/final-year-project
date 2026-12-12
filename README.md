@@ -122,7 +122,9 @@ Install requirements, set `OPENAI_API_KEY` in the server's local `.env`, and res
 Handout generation uses only OpenAI's `gpt-4.1-mini`, with no fallback provider or model.
 
 In an active course, choose **Upload handout** and **Generate lectures and topics**.
-Use a searchable PDF (25 MB, 600 pages maximum). Run OCR on scans first.
+Use a searchable PDF or English scan (25 MB, 600 pages maximum).
+Pages without embedded text use local English OCR. Check the review screen for
+skipped pages and verify OCR accuracy. Scans can take longer to process.
 Only upload material you can share with OpenAI: extracted text is sent in batches
 and API usage is billed. Local generation runs during the request by default. To queue locally, set
 `HANDOUT_QUEUE=true` and run `python manage.py process_handouts` in a second terminal.

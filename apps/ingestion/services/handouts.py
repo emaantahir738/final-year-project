@@ -1,3 +1,6 @@
+import sys
+from pathlib import Path
+
 import pymupdf
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -13,6 +16,7 @@ from apps.ingestion.models import ProcessingJob
 from .validator import validate_pdf
 
 
+OCR_DATA = str(Path(sys.prefix) / "share" / "tessdata")
 BATCH_SIZE = 50000
 HANDOUT_VERSION = "handout-v1"
 
@@ -38,28 +42,47 @@ class Outline(BaseModel):
     lectures: list[LectureDraft]
 
 
+class UnreadableHandout(ValidationError):
+    """An extraction failure with a message safe to show to the uploader."""
+
+
+def recognize_page(page):
+    # Limit the longest edge to 2500 pixels, even for oversized PDF pages.
+    dpi = min(200, int(2500 * 72 / max(page.rect.width, page.rect.height)))
+    if dpi < 1:
+        return ""
+    textpage = page.get_textpage_ocr(full=True, dpi=dpi, language="eng", tessdata=OCR_DATA)
+    return page.get_text("text", textpage=textpage, sort=True).strip()
+
+
 def read_pages(upload):
     pages = []
+    skipped = []
     size = 0
     try:
         with pymupdf.open(stream=upload.read(), filetype="pdf") as pdf:
             for number, page in enumerate(pdf, 1):
                 text = page.get_text("text", sort=True).strip()
+                if not text and page.get_contents():
+                    try:
+                        text = recognize_page(page)
+                    except (RuntimeError, ValueError, OSError):
+                        text = ""
+                    if not text:
+                        skipped.append(number)
                 if text:
                     section = f"[Page {number}]\n{text}"
                     size += len(section) + 2
                     if size > settings.PDF_MAX_CHARS:
                         raise ValidationError("Too much extracted text. Split the handout into smaller PDFs.")
                     pages.append(section)
-                elif page.get_images() or page.get_drawings():
-                    raise ValidationError(f"Page {number} has no readable text. Run OCR first.")
     except (RuntimeError, ValueError) as error:
         raise ValidationError("Could not extract text from this PDF.") from error
     finally:
         upload.seek(0)
     if not pages:
-        raise ValidationError("No readable text found. Upload a searchable PDF.")
-    return "\n\n".join(pages)
+        raise UnreadableHandout("No readable text found after English OCR. Upload a searchable PDF or a clearer scan.")
+    return "\n\n".join(pages), skipped
 
 
 def generate_outline(text):
@@ -68,8 +91,8 @@ def generate_outline(text):
     with OpenAI(
         api_key=settings.OPENAI_API_KEY,
         base_url="https://api.openai.com/v1",
-        timeout=120,
-        max_retries=0,
+        timeout=180,
+        max_retries=1,
     ) as client:
         while text:
             batches += 1
@@ -82,7 +105,7 @@ def generate_outline(text):
                     end = boundary + 1
             previous = lectures[-1].title if lectures else None
             response = client.responses.parse(
-                model="gpt-4.1-mini",
+                model="gpt-5.4-mini",
                 store=False,
                 max_output_tokens=6000,
                 instructions=(
@@ -132,7 +155,10 @@ def import_handout(course, user, upload):
                     ProcessingJob.objects.create(document=existing)
                     return None
         raise ValidationError("This handout has already been uploaded to this course.")
-    drafts = None if settings.HANDOUT_QUEUE else generate_outline(read_pages(upload))
+    drafts = None
+    if not settings.HANDOUT_QUEUE:
+        text, skipped = read_pages(upload)
+        drafts = generate_outline(text)
     document = Document(
         course=course, uploaded_by=user, original_filename=metadata["original_filename"],
         file_hash=metadata["sha256"], file_size=metadata["file_size"],
@@ -144,7 +170,7 @@ def import_handout(course, user, upload):
             document.save()
             job = ProcessingJob.objects.create(document=document)
             if drafts is not None:
-                return save_outline(job, drafts)
+                return save_outline(job, drafts, skipped)
     except Exception:
         if document.file:
             document.file.delete(save=False)
@@ -153,7 +179,7 @@ def import_handout(course, user, upload):
 
 
 @transaction.atomic
-def save_outline(job, drafts):
+def save_outline(job, drafts, skipped):
     job = ProcessingJob.objects.select_for_update().get(
         pk=job.pk, status=job.status, worker_token=job.worker_token,
     )
@@ -190,6 +216,6 @@ def save_outline(job, drafts):
     job.current_stage = ProcessingJob.Stage.COMPLETED
     job.completed_at = document.processed_at
     job.progress = 100
-    job.processing_report = {"lecture_ids": lecture_ids}
+    job.processing_report = {"lecture_ids": lecture_ids, "skipped_pages": skipped}
     job.save()
     return len(drafts), topic_count
