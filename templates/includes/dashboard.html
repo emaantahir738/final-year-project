@@ -8,13 +8,16 @@
 <ul class="modules">
   {% for module in modules %}
     <li>
-      <i class="bi {% if module == 'Course Management' %}bi-journal-bookmark-fill{% else %}bi-clock{% endif %}" aria-hidden="true"></i>
+      <i class="bi {% if module == 'Course Management' %}bi-journal-bookmark-fill{% elif module == 'Course Material Management' %}bi-folder2-open{% else %}bi-clock{% endif %}" aria-hidden="true"></i>
       {% if module == "Course Management" %}
         <strong>
           <a href="{{ course_management_url }}">
             {{ module }}
           </a>
         </strong>
+        <span>Open</span>
+      {% elif module == "Course Material Management" %}
+        <strong><a href="{% url 'courses:document_list' %}">{{ module }}</a></strong>
         <span>Open</span>
       {% else %}
         <strong>{{ module }}</strong>

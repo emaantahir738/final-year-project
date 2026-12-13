@@ -1,0 +1,231 @@
+"""Teacher-only library. Uploading here never starts AI processing."""
+import logging
+
+from django import forms
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.db.models.deletion import ProtectedError
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
+from django.views.decorators.clickjacking import xframe_options_sameorigin
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from apps.accounts.limits import retry_after
+from apps.ingestion.services.validator import validate_pdf
+from .models import Course, Document
+from .permissions import managed_courses, require_active_course
+
+logger = logging.getLogger(__name__)
+
+
+class UploadForm(forms.Form):
+    course = forms.ModelChoiceField(queryset=Course.objects.none())
+    title = forms.CharField(max_length=255, required=False, help_text="Defaults to the filename.")
+    document_type = forms.ChoiceField(choices=Document.DocumentType.choices, label="Material type")
+    file = forms.FileField(label="PDF file", max_length=255, widget=forms.FileInput(
+        attrs={"accept": ".pdf,application/pdf"},
+    ))
+
+    def __init__(self, *args, courses, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["course"].queryset = courses.filter(is_active=True)
+        self.fields["file"].help_text = (
+            f"Up to {settings.PDF_MAX_SIZE_MB} MB and {settings.PDF_MAX_PAGES} pages. "
+            "Password-protected PDFs are not supported."
+        )
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
+
+
+def library(user):
+    return Document.objects.filter(course__in=managed_courses(user))
+
+
+@login_required
+@require_GET
+def document_list(request):
+    courses = managed_courses(request.user)
+    documents = library(request.user).select_related("course")
+    query = request.GET.get("q", "").strip()
+    course = request.GET.get("course", "")
+    kind = request.GET.get("type", "")
+    status = request.GET.get("status", "")
+    if query:
+        documents = documents.filter(
+            Q(title__icontains=query) | Q(original_filename__icontains=query)
+            | Q(course__code__icontains=query) | Q(course__title__icontains=query)
+        )
+    if course:
+        if not course.isdecimal() or len(course) > 18:
+            raise Http404
+        documents = documents.filter(course_id=int(course))
+    if kind:
+        documents = documents.filter(document_type=kind)
+    if status:
+        documents = documents.filter(status=status)
+    page = Paginator(documents.order_by("-uploaded_at", "-pk"), 12).get_page(request.GET.get("page"))
+    return render(request, "courses/materials.html", {
+        "page": page, "courses": courses, "types": Document.DocumentType.choices,
+        "statuses": Document.Status.choices, "query": query, "course_filter": course,
+        "kind": kind, "status": status, "cancel_url": reverse("accounts:dashboard"),
+    })
+
+
+def store_pdf(user, data):
+    upload = data["file"]
+    metadata = validate_pdf(upload)
+    document = Document(
+        uploaded_by=user, title=data["title"], document_type=data["document_type"],
+        original_filename=metadata["original_filename"], file_hash=metadata["sha256"],
+        file_size=metadata["file_size"], total_pages=metadata["page_count"],
+    )
+    try:
+        with transaction.atomic():
+            course = get_object_or_404(managed_courses(user).select_for_update(), pk=data["course"].pk)
+            require_active_course(course)
+            if course.documents.filter(file_hash=document.file_hash).exists():
+                raise ValidationError("This PDF already exists in this course. Check archived materials too.")
+            document.course = course
+            document.file.save(upload.name, upload, save=False)
+            document.save(force_insert=True)
+    except Exception:
+        if document.file:
+            document.file.delete(save=False)
+        raise
+    return document
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def upload(request):
+    courses = managed_courses(request.user)
+    form = UploadForm(
+        request.POST if request.method == "POST" else None, request.FILES or None,
+        courses=courses, initial={"course": request.GET.get("course")},
+    )
+    if request.method == "POST" and form.is_valid():
+        if retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
+            form.add_error(None, "Daily upload limit reached. Please try again tomorrow.")
+        else:
+            try:
+                document = store_pdf(request.user, form.cleaned_data)
+            except ValidationError as error:
+                form.add_error("file", error)
+            except IntegrityError:
+                form.add_error(None, "The course or its materials changed. Check for a duplicate and retry.")
+            except OSError:
+                form.add_error(None, "Could not save the PDF in private storage. Please try again.")
+            else:
+                messages.success(request, "Material uploaded.")
+                return redirect("courses:document_detail", pk=document.pk)
+    return render(request, "courses/catalogue_form.html", {
+        "form": form, "page_title": "Upload material", "submit_label": "Upload PDF",
+        "form_description": "Store a private PDF without AI processing. For lecture generation, use Upload handout on the course page instead.",
+        "cancel_url": reverse("courses:document_list"),
+    })
+
+
+@login_required
+@require_GET
+def detail(request, pk):
+    document = get_object_or_404(library(request.user).select_related("course", "uploaded_by"), pk=pk)
+    return render(request, "courses/material_detail.html", {
+        "document": document, "cancel_url": reverse("courses:document_list"),
+    })
+
+
+@login_required
+@require_GET
+@never_cache
+@xframe_options_sameorigin
+def serve(request, pk, download=False):
+    document = get_object_or_404(library(request.user), pk=pk)
+    try:
+        pdf = document.file.open("rb")
+    except (OSError, ValueError) as error:
+        raise Http404("PDF unavailable") from error
+    response = FileResponse(pdf, content_type="application/pdf", as_attachment=download,
+                            filename=document.original_filename)
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def locked_document(user, pk):
+    document = get_object_or_404(library(user).select_for_update().select_related("course"), pk=pk)
+    require_active_course(document.course)
+    return document
+
+
+def busy(document):
+    return document.status == Document.Status.PROCESSING or document.processing_jobs.filter(
+        status__in=["pending", "running"],
+    ).exists()
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def archive(request, pk, restore=False):
+    document = locked_document(request.user, pk)
+    archived = document.status == Document.Status.ARCHIVED
+    if busy(document):
+        messages.error(request, "Wait for processing to finish before changing this material.")
+    elif archived == restore:
+        if restore:
+            document.status = document.status_before_archive or Document.Status.UPLOADED
+            document.status_before_archive = ""
+        else:
+            document.status_before_archive = document.status
+            document.status = Document.Status.ARCHIVED
+        document.save(update_fields=["status", "status_before_archive"])
+        messages.success(request, "Material restored." if restore else "Material archived.")
+        if not restore and request.POST.get("continue") == "delete":
+            return redirect("courses:document_confirm_delete", pk=pk)
+    return redirect("courses:document_detail", pk=pk)
+
+
+@login_required
+@require_GET
+def confirm_delete(request, pk):
+    document = get_object_or_404(library(request.user).select_related("course"), pk=pk)
+    require_active_course(document.course)
+    return render(request, "courses/material_delete.html", {
+        "document": document, "busy": busy(document), "cancel_url": reverse("courses:document_list"),
+    })
+
+
+def remove_private_file(storage, name, request):
+    if name and not Document.objects.filter(file=name).exists():
+        try:
+            storage.delete(name)
+        except OSError:
+            logger.exception("Private PDF cleanup failed for %s", name)
+            messages.warning(request, "The record was deleted but storage cleanup failed. Contact an administrator.")
+
+
+@login_required
+@require_POST
+def delete(request, pk):
+    try:
+        with transaction.atomic():
+            document = locked_document(request.user, pk)
+            if document.status != Document.Status.ARCHIVED or busy(document):
+                messages.error(request, "Only archived materials without active jobs can be deleted.")
+            elif request.POST.get("confirm") != "delete":
+                messages.error(request, "Confirm permanent deletion first.")
+            else:
+                storage, name = document.file.storage, document.file.name
+                document.delete()
+                transaction.on_commit(lambda: remove_private_file(storage, name, request))
+                messages.success(request, "Material deleted.")
+                return redirect("courses:document_list")
+    except ProtectedError:
+        messages.error(request, "This material has protected references and cannot be deleted.")
+    return redirect("courses:document_detail", pk=pk)

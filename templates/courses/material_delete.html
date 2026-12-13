@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Delete material{% endblock %}
+{% block content %}
+<section class="panel mx-auto">
+    <h1>Delete material</h1>
+    <h2 class="h5">{{ document.display_title }}</h2>
+    <p class="text-secondary text-break">{{ document.course.code }} &middot; {{ document.original_filename }}</p>
+    {% if busy %}
+        <p>Wait for processing to finish before deleting this material.</p>
+        <a href="{{ cancel_url }}">Return to materials</a>
+    {% elif document.status == "archived" %}
+        <p>Deleting this PDF permanently removes its processing history. Lectures and topics stay in the course.</p>
+        <form method="post" action="{% url 'courses:document_delete' document.pk %}">
+            {% csrf_token %}
+            <label><input type="checkbox" name="confirm" value="delete" required> I understand this cannot be undone.</label>
+            <div class="actions">
+                <button class="btn btn-danger">Delete permanently</button>
+                <a href="{{ cancel_url }}">Keep archived</a>
+            </div>
+        </form>
+    {% else %}
+        <p>Archive this material first. You can then confirm permanent deletion or keep it archived.</p>
+        <form method="post" class="actions" action="{% url 'courses:document_archive' document.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="continue" value="delete">
+            <button class="btn btn-outline-danger">Archive and continue</button>
+            <a href="{{ cancel_url }}">Cancel</a>
+        </form>
+    {% endif %}
+</section>
+{% endblock %}

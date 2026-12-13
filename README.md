@@ -116,10 +116,18 @@ Local development uses HTTPS and SQLite. See [release checks and deployment inst
 ## Disclaimer
 
 The system is intended to support academic learning and examination preparation. Past-paper analysis provides guidance based on historical patterns and does not predict or guarantee future examination questions.
+## Course Material Management
+
+Run `python manage.py migrate` after updating. Open **Teacher Dashboard → Course Material Management** to search, filter, upload, preview and download private PDFs. The **Course materials** shortcut on a course preselects that course. Teachers manage their own courses and superusers can manage all courses.
+
+Library uploads are storage-only. For AI extraction, use **Upload handout** on the course page instead. Both workflows share the same private storage, validation, daily upload allowance and per-course SHA-256 duplicate check. Renaming or archiving a file does not make it eligible for another upload to the same course.
+
+Open **View** to archive a material. Restore returns it to its earlier status. Permanent deletion requires archival and explicit confirmation. Active processing jobs and protected mapping history prevent deletion. The PDF is removed after database commit, while existing lectures and topics remain. Keep `data/private_media` outside publicly served directories.
+
 ## Handout import
 
 Install requirements, set `OPENAI_API_KEY` in the server's local `.env`, and restart Django.
-Handout generation uses only OpenAI's `gpt-4.1-mini`, with no fallback provider or model.
+Handout generation uses only OpenAI's `gpt-5.4-mini`, with no fallback provider or model.
 
 In an active course, choose **Upload handout** and **Generate lectures and topics**.
 Use a searchable PDF or English scan (25 MB, 600 pages maximum).

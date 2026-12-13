@@ -12,6 +12,9 @@
             Back to Courses
 
         </a>
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:document_list' %}?course={{ course.pk }}">
+            Course materials
+        </a>
 
     </div>
 
@@ -72,8 +75,8 @@
     {% endif %}
 
     {% for handout in handouts %}
-    <section class="card p-3 mb-3">
-        <strong>{{ handout.original_filename }} ? {{ handout.get_status_display }}</strong>
+    <section id="review-{{ handout.pk }}" class="card p-3 mb-3" tabindex="-1">
+        <strong>{{ handout.original_filename }} &ndash; {{ handout.get_status_display }}</strong>
         {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
         {% if handout.status == "needs_review" and course.is_active %}
             {% for job in handout.processing_jobs.all %}

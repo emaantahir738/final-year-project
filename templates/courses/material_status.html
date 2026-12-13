@@ -1,0 +1,7 @@
+{% if document.status == "needs_review" and document.course.is_active %}
+    <a class="btn btn-sm btn-warning text-nowrap"
+       href="{% url 'courses:course_detail' document.course_id %}#review-{{ document.pk }}"
+       aria-label="Needs Review: {{ document.display_title }}">Needs Review</a>
+{% else %}
+    <span class="badge {% if document.status == 'archived' %}bg-secondary{% elif document.status == 'failed' %}bg-danger{% elif document.status == 'ready' %}bg-success{% else %}bg-primary{% endif %}">{{ document.get_status_display }}</span>
+{% endif %}

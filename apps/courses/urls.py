@@ -1,12 +1,21 @@
 from django.urls import path
 
-from . import views
+from . import materials, views
 
 
 app_name = "courses"
 
 
 urlpatterns = [
+    path("materials/", materials.document_list, name="document_list"),
+    path("materials/upload/", materials.upload, name="material_upload"),
+    path("materials/<int:pk>/", materials.detail, name="document_detail"),
+    path("materials/<int:pk>/preview/", materials.serve, name="document_preview"),
+    path("materials/<int:pk>/download/", materials.serve, {"download": True}, name="document_download"),
+    path("materials/<int:pk>/archive/", materials.archive, name="document_archive"),
+    path("materials/<int:pk>/restore/", materials.archive, {"restore": True}, name="document_restore"),
+    path("materials/<int:pk>/delete/", materials.delete, name="document_delete"),
+    path("materials/<int:pk>/delete/confirm/", materials.confirm_delete, name="document_confirm_delete"),
 # Course deletion
 
 path(

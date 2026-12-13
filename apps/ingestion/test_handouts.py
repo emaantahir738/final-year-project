@@ -95,7 +95,11 @@ class HandoutTests(AccountTestCase):
         self.assertEqual(document.status, Document.Status.NEEDS_REVIEW)
         self.assertFalse(self.course.lectures.get().is_verified)
         detail = reverse("courses:course_detail", args=[self.course.pk])
-        self.assertContains(self.client.get(detail), "Approve reviewed handout")
+        review = self.client.get(detail)
+        self.assertContains(review, "Approve reviewed handout")
+        self.assertContains(review, f'id="review-{document.pk}"')
+        for page in (reverse("courses:document_list"), reverse("courses:document_detail", args=[document.pk])):
+            self.assertContains(self.client.get(page), f'href="{detail}#review-{document.pk}"')
         url = reverse("courses:approve_handout", args=[self.course.pk, document.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
         self.client.force_login(make_account("stranger", Role.TEACHER))
@@ -172,7 +176,7 @@ class HandoutTests(AccountTestCase):
         self.parse.assert_called_once()
         self.client_factory.assert_called_once()
         self.assertEqual(self.client_factory.call_args.kwargs["base_url"], "https://api.openai.com/v1")
-        self.assertEqual(self.parse.call_args.kwargs["model"], "gpt-4.1-mini")
+        self.assertEqual(self.parse.call_args.kwargs["model"], "gpt-5.4-mini")
         self.assertFalse(self.course.documents.exists())
         self.assertFalse(self.course.lectures.exists())
 

@@ -310,7 +310,13 @@ class Document(models.Model):
         default=DocumentType.HANDOUT,
     )
 
+    title = models.CharField(max_length=255, blank=True)
     original_filename = models.CharField(max_length=255)
+    status_before_archive = models.CharField(max_length=20, choices=Status.choices, blank=True)
+
+    @property
+    def display_title(self):
+        return self.title or self.original_filename
 
     file = models.FileField(
         upload_to=document_upload_path,

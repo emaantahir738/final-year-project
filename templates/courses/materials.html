@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Course materials{% endblock %}
+{% block content %}
+<header class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+    <div>
+        <h1 class="mb-1">Course Material Management</h1>
+        <p class="text-secondary mb-0">Browse private PDFs across your courses.</p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'courses:material_upload' %}{% if course_filter %}?course={{ course_filter }}{% endif %}">
+        <i class="bi bi-upload me-1" aria-hidden="true"></i> Upload material
+    </a>
+</header>
+<section class="card p-3 p-md-4">
+    <form class="row g-3 align-items-end mb-4" method="get" role="search">
+        <div class="col-12 col-lg">
+            <label class="form-label" for="search">Search</label>
+            <input class="form-control" id="search" type="search" name="q" value="{{ query }}" placeholder="Title, filename or course">
+        </div>
+        <div class="col-sm-4 col-lg-2">
+            <label class="form-label" for="course">Course</label>
+            <select class="form-select" name="course" id="course">
+                <option value="">All courses</option>
+                {% for course in courses %}
+                <option value="{{ course.pk }}"{% if course_filter == course.pk|stringformat:"s" %} selected{% endif %}>{{ course.code }} &ndash; {{ course.title }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-lg-2">
+            <label class="form-label" for="type">Material type</label>
+            <select class="form-select" id="type" name="type">
+                <option value="">All types</option>
+                {% for key, label in types %}<option value="{{ key }}"{% if kind == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-sm-4 col-lg-2">
+            <label class="form-label" for="status">Status</label>
+            <select class="form-select" id="status" name="status">
+                <option value="">All statuses</option>
+                {% for key, label in statuses %}<option value="{{ key }}"{% if status == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-lg-auto d-flex align-items-center gap-3">
+            <button class="btn btn-primary">Filter</button>
+            <a href="{% url 'courses:document_list' %}">Reset</a>
+        </div>
+    </form>
+    {% if page %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead><tr>
+                <th>Material</th><th>Course</th><th>Type</th><th>Pages</th><th>Size</th>
+                <th>Status</th><th>Uploaded</th><th>Actions</th>
+            </tr></thead>
+            <tbody>
+            {% for document in page %}
+                {% url 'courses:document_detail' document.pk as detail_url %}
+                <tr>
+                    <td class="text-break"><a class="fw-bold" href="{{ detail_url }}">{{ document.display_title }}</a></td>
+                    <td><a href="{% url 'courses:course_detail' document.course_id %}">{{ document.course.code }}</a></td>
+                    <td>{{ document.get_document_type_display }}</td>
+                    <td>{{ document.total_pages }}</td>
+                    <td class="text-nowrap">{{ document.file_size|filesizeformat }}</td>
+                    <td>{% include "courses/material_status.html" %}</td>
+                    <td class="text-nowrap">{{ document.uploaded_at|date:"d M Y" }}</td>
+                    <td><div class="d-flex gap-2">
+                        <a class="btn btn-outline-primary btn-sm" href="{{ detail_url }}">View</a>
+                        <a class="btn btn-outline-secondary btn-sm" href="{% url 'courses:document_download' document.pk %}">Download</a>
+                        {% if document.course.is_active %}
+                        <a class="btn btn-outline-danger btn-sm" href="{% url 'courses:document_confirm_delete' document.pk %}"
+                           aria-label="Delete {{ document.display_title }}">Delete</a>
+                        {% endif %}
+                    </div></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <nav aria-label="Materials" class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
+        <span class="text-secondary">
+            {% if page.has_other_pages %}
+                {{ page.start_index }}{% if page.start_index != page.end_index %}&ndash;{{ page.end_index }}{% endif %} of
+            {% endif %}
+            {{ page.paginator.count }} material{{ page.paginator.count|pluralize }}
+        </span>
+        <div class="d-flex gap-3">
+            {% if page.has_previous %}<a href="{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}
+            {% if page.has_next %}<a href="{% querystring page=page.next_page_number %}">Next</a>{% endif %}
+        </div>
+    </nav>
+    {% elif query or course_filter or kind or status %}
+        <p class="text-center py-4">No materials match your filters. <a href="{% url 'courses:document_list' %}">Clear filters</a></p>
+    {% elif not courses %}
+        <p class="text-center py-4"><a href="{% url 'courses:course_create' %}">Create a course</a> to start uploading materials.</p>
+    {% else %}
+        <p class="text-center py-4">No materials yet. Upload a PDF to get started.</p>
+    {% endif %}
+</section>
+{% endblock %}
