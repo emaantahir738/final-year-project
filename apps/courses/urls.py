@@ -80,6 +80,7 @@ path(
     path("<int:course_id>/handouts/<int:document_id>/approve/", views.approve_handout, name="approve_handout"),
 
     # Lecture URLs
+    path("<int:course_id>/documents/upload/", views.document_upload, name="document_upload"),
     path("<int:course_id>/handouts/", views.upload_handout, name="upload_handout"),
 
     path(

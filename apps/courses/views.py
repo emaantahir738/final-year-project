@@ -103,6 +103,23 @@ def course_list(request):
     )
 
 
+def handout_form_context(course):
+    return {
+        "course": course,
+        "queued_uploads": settings.HANDOUT_QUEUE,
+        "pdf_max_mb": settings.PDF_MAX_SIZE_MB,
+        "pdf_max_pages": settings.PDF_MAX_PAGES,
+    }
+
+
+@login_required
+@require_GET
+def document_upload(request, course_id):
+    course = get_managed_course(request.user, course_id)
+    require_active_course(course)
+    return render(request, "courses/handout_upload.html", handout_form_context(course))
+
+
 @login_required
 @require_GET
 def course_detail(request, course_id):
@@ -120,14 +137,11 @@ def course_detail(request, course_id):
         request,
         "courses/course_detail.html",
         {
-            "course": course,
+            **handout_form_context(course),
             "lectures": lectures,
             "handouts": course.documents.filter(processing_version=HANDOUT_VERSION).exclude(
                 status__in=["ready", "archived"]
             ).prefetch_related("processing_jobs"),
-            "queued_uploads": settings.HANDOUT_QUEUE,
-            "pdf_max_mb": settings.PDF_MAX_SIZE_MB,
-            "pdf_max_pages": settings.PDF_MAX_PAGES,
         },
     )
 

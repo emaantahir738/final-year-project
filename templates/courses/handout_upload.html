@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Upload PDF · {{ course.code }}{% endblock %}
+{% block content %}
+<h2>{{ course.code }} — {{ course.title }}</h2>
+{% include "courses/handout_form.html" %}
+<a href="{% url 'courses:course_detail' course.id %}">Back to course</a>
+{% endblock %}
