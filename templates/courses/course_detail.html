@@ -4,7 +4,7 @@
 
 <div class="container py-4">
 
-    <div class="mb-3">
+    <div class="d-flex flex-wrap gap-2 mb-3">
 
         <a href="{% url 'courses:course_list' %}"
            class="btn btn-sm btn-outline-secondary">
@@ -14,6 +14,9 @@
         </a>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:document_list' %}?course={{ course.pk }}">
             Course materials
+        </a>
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:course_outlines' course.pk %}">
+            Course outline
         </a>
 
     </div>
@@ -79,25 +82,48 @@
         <strong>{{ handout.original_filename }} &ndash; {{ handout.get_status_display }}</strong>
         {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
         {% if handout.status == "needs_review" and course.is_active %}
-            {% for job in handout.processing_jobs.all %}
-                {% if job.processing_report.skipped_pages %}
+            {% for job in handout.review_jobs %}
+                {% if job.skipped_pages %}
                     <p class="alert alert-warning">
                         OCR could not read these pages and left them out of the outline:
-                        {{ job.processing_report.skipped_pages|join:", " }}.
+                        {{ job.skipped_pages|join:", " }}.
                     </p>
                 {% endif %}
-                {% if job.processing_report.lecture_ids %}
-                    <p>Review the following lectures and their topics before approving.</p>
+                {% if job.lecture_ids or job.topic_ids %}
+                    <p>Check the generated explanations and examples before approving these additions.</p>
                     <ul>
-                    {% for lecture in lectures %}
-                        {% if lecture.pk in job.processing_report.lecture_ids %}
-                        <li><a href="#lecture-{{ lecture.pk }}">{{ lecture.title }}</a></li>
-                        {% endif %}
+                    {% for lecture in job.parents %}
+                        <li>
+                            <a href="{{ lecture.page_link }}#lecture-{{ lecture.pk }}">{{ lecture.title }}</a>
+                            {% if lecture.pk in job.lecture_ids %}(new lecture){% else %}(existing lecture){% endif %}
+                            {% if handout.document_type == "outline" and lecture.pk in job.lecture_ids %}
+                                <div class="mb-2">{{ lecture.description|linebreaksbr }}</div>
+                            {% endif %}
+                            <ul>
+                                {% for topic in lecture.topics.all %}
+                                {% if topic.pk in job.topic_ids %}
+                                    <li>
+                                        <a href="{{ lecture.page_link }}#topic-{{ topic.pk }}">{{ topic.title }}</a>
+                                        {% if handout.document_type == "outline" %}
+                                            <div class="mb-2">{{ topic.description|linebreaksbr }}</div>
+                                        {% endif %}
+                                    </li>
+                                {% endif %}
+                                {% endfor %}
+                            </ul>
+                        </li>
                     {% endfor %}
                     </ul>
                     <form method="post" action="{% url 'courses:approve_handout' course.pk handout.pk %}">
                         {% csrf_token %}
-                        <button class="btn btn-primary" type="submit">Approve reviewed handout</button>
+                        <input type="hidden" name="job" value="{{ job.pk }}">
+                        {% if handout.document_type == "outline" %}
+                            <label class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" name="reviewed" value="yes" required>
+                                I have reviewed the new lectures and topics for accuracy.
+                            </label>
+                        {% endif %}
+                        <button class="btn btn-primary" type="submit">{% if handout.document_type == "outline" %}Approve outline content{% else %}Approve reviewed handout{% endif %}</button>
                     </form>
                 {% endif %}
             {% endfor %}
@@ -191,7 +217,7 @@
 
     <button type="submit"
             class="btn btn-sm btn-danger"
-            onclick="return confirm('Permanently delete this lecture and all its topics?')">
+            data-confirm="Permanently delete this lecture and all its topics?">
 
         Delete Lecture
 
@@ -221,7 +247,7 @@
 
                 {% for topic in lecture.topics.all %}
 
-                <div class="list-group-item">
+                <div class="list-group-item" id="topic-{{ topic.pk }}">
 
                     <div class="d-flex justify-content-between
                                 align-items-center">
@@ -277,7 +303,7 @@
 
         <button type="submit"
                 class="btn btn-sm btn-danger"
-                onclick="return confirm('Permanently delete this topic?')">
+                data-confirm="Permanently delete this topic?">
 
             Delete Topic
 
@@ -330,6 +356,7 @@
     </div>
 
     {% endfor %}
+    {% include "courses/pagination.html" with page=lectures %}
 
 </div>
 

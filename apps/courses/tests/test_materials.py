@@ -53,6 +53,16 @@ class MaterialTests(AccountTestCase):
         self.document = Document.objects.get()
         self.assertRedirects(response, self.url("detail"))
 
+    def test_document_title_defaults_and_custom_title(self):
+        self.assertContains(self.client.get(self.upload_url), 'value="Handouts"')
+        for kind, label in Document.DocumentType.choices:
+            form = self.client.get(self.upload_url, {"type": kind}).context["form"]
+            self.assertEqual(form["title"].value(), label)
+        self.assertContains(self.client.get(reverse("courses:course_outlines", args=[self.course.pk])),
+                            'value="Outline"')
+        self.create_material()
+        self.assertEqual(self.document.title, "Week one")
+
     def test_dashboard_library_private_preview_and_download(self):
         self.assertContains(self.client.get(reverse("accounts:teacher_dashboard")), self.library)
         self.assertContains(self.client.get(self.upload_url), 'enctype="multipart/form-data"')
@@ -68,6 +78,9 @@ class MaterialTests(AccountTestCase):
             response = self.client.get(self.url(action))
             self.assertEqual(response["Content-Type"], "application/pdf")
             self.assertIn("no-store", response["Cache-Control"])
+            self.assertEqual(response["X-Frame-Options"], "SAMEORIGIN")
+            self.assertEqual(response["Cross-Origin-Resource-Policy"], "same-origin")
+            self.assertNotIn("Content-Security-Policy", response)
             self.assertTrue(response["Content-Disposition"].startswith(disposition))
             self.assertEqual(b"".join(response.streaming_content), self.pdf)
             response.close()

@@ -1,9 +1,10 @@
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import Count, Q
+from django.db.models import Count, F, Prefetch, Q
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.shortcuts import (
     get_object_or_404,
@@ -23,7 +24,10 @@ from pydantic import ValidationError as SchemaError
 
 from apps.accounts.limits import retry_after
 from apps.accounts.models import UserProfile
-from apps.ingestion.services.handouts import HANDOUT_VERSION, import_handout
+from apps.ingestion.models import ProcessingJob
+from apps.ingestion.services.handouts import (
+    GENERATION_VERSIONS, OUTLINE_VERSION, fail, import_handout, process_pdf_job, start_outline_job,
+)
 from .duplication import copy_course, suggested_code
 from .forms import (
     CourseForm,
@@ -44,6 +48,9 @@ from .permissions import (
     require_active_course,
     require_teacher,
 )
+
+
+LECTURES_PER_PAGE = 10
 
 
 def get_managed_course(user, course_id):
@@ -88,17 +95,20 @@ def save_catalogue_object(form, instance):
 @require_GET
 def course_list(request):
 
-    courses = managed_courses(request.user).annotate(
+    courses = managed_courses(request.user)
+    page = Paginator(courses.values("pk"), 20).get_page(request.GET.get("page"))
+    # Limit the enrollment join to the courses on this page.
+    page.object_list = courses.filter(pk__in=page.object_list).only("code", "title", "is_active").annotate(
         enrollment_count=Count(
             "students", filter=Q(students__profile__role=UserProfile.Role.STUDENT),
         ),
-    )
+    ).order_by("code")
 
     return render(
         request,
         "courses/course_list.html",
         {
-            "courses": courses,
+            "courses": page,
         },
     )
 
@@ -120,6 +130,38 @@ def document_upload(request, course_id):
     return render(request, "courses/handout_upload.html", handout_form_context(course))
 
 
+def prepare_reviews(course, handouts, page):
+    """Keep the entire review visible and link to the correct catalogue page."""
+    jobs = [job for document in handouts for job in document.review_jobs]
+    if not jobs:
+        return
+    required = set()
+    for job in jobs:
+        job.lecture_ids = set(job.lecture_ids or [])
+        job.topic_ids = set(job.topic_ids or [])
+        job.parents = job.lecture_ids.union(job.affected_ids or [])
+        required.update(job.parents)
+    lectures = {item.pk: item for item in page}
+    missing = required.difference(lectures)
+    if missing:
+        positions = {
+            pk: index // page.paginator.per_page + 1
+            for index, pk in enumerate(course.lectures.order_by("number").values_list("pk", flat=True))
+            if pk in missing
+        }
+        topics = set().union(*(job.topic_ids for job in jobs))
+        extra = course.lectures.filter(pk__in=missing).prefetch_related(
+            Prefetch("topics", queryset=Topic.objects.filter(pk__in=topics)),
+        )
+        for lecture in extra:
+            lecture.page_link = f"?page={positions.get(lecture.pk, 1)}"
+            lectures[lecture.pk] = lecture
+    for job in jobs:
+        job.parents = sorted(
+            (lectures[pk] for pk in job.parents if pk in lectures), key=lambda item: item.number,
+        )
+
+
 @login_required
 @require_GET
 def course_detail(request, course_id):
@@ -129,9 +171,24 @@ def course_detail(request, course_id):
         course_id,
     )
 
-    lectures = course.lectures.prefetch_related(
-        "topics"
-    )
+    lectures = Paginator(course.lectures.order_by("number").prefetch_related(
+        Prefetch("topics", queryset=Topic.objects.order_by("lecture_id", "sequence", "pk")),
+    ), LECTURES_PER_PAGE).get_page(request.GET.get("page"))
+    handouts = course.documents.filter(processing_version__in=GENERATION_VERSIONS).exclude(
+        status__in=["ready", "archived"]
+    ).exclude(processing_version=OUTLINE_VERSION, status=Document.Status.UPLOADED)
+    if course.is_active:
+        handouts = handouts.prefetch_related(Prefetch(
+            "processing_jobs", queryset=ProcessingJob.objects.filter(
+                status="succeeded", document__status=Document.Status.NEEDS_REVIEW,
+            ).only("document_id").annotate(
+                lecture_ids=F("processing_report__lecture_ids"),
+                affected_ids=F("processing_report__affected_ids"),
+                topic_ids=F("processing_report__topic_ids"),
+                skipped_pages=F("processing_report__skipped_pages"),
+            ).order_by("-pk")[:1], to_attr="review_jobs",
+        ))
+        prepare_reviews(course, handouts, lectures)
 
     return render(
         request,
@@ -139,9 +196,7 @@ def course_detail(request, course_id):
         {
             **handout_form_context(course),
             "lectures": lectures,
-            "handouts": course.documents.filter(processing_version=HANDOUT_VERSION).exclude(
-                status__in=["ready", "archived"]
-            ).prefetch_related("processing_jobs"),
+            "handouts": handouts,
         },
     )
 
@@ -182,24 +237,77 @@ def upload_handout(request, course_id):
 
 @login_required
 @require_POST
+def create_outline_content(request, pk):
+    document = get_object_or_404(
+        Document.objects.filter(course__in=managed_courses(request.user)),
+        pk=pk, document_type=Document.DocumentType.OUTLINE,
+    )
+    require_active_course(document.course)
+    back = reverse("courses:course_outlines", args=[document.course_id])
+    if retry_after("outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
+        messages.error(request, "Daily outline generation limit reached. Please try again tomorrow.")
+        return redirect(back)
+    try:
+        job = start_outline_job(pk, request.user)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+        return redirect(back)
+    except (Document.DoesNotExist, IntegrityError):
+        messages.error(request, "The outline changed. Refresh the page before retrying.")
+        return redirect(back)
+    if job.status == ProcessingJob.Status.PENDING:
+        messages.success(request, "Content generation queued. Refresh to check progress and review any additions.")
+        return redirect(back)
+    else:
+        try:
+            lectures, topics = process_pdf_job(job)
+        except Exception as error:
+            fail(job)
+            if isinstance(error, ValidationError):
+                messages.error(request, error.messages[0])
+            elif isinstance(error, (OpenAIError, SchemaError, OSError, IntegrityError, Course.DoesNotExist)):
+                messages.error(request, "Generation failed. Check the PDF, API access and quota before retrying.")
+            else:
+                raise
+            return redirect(back)
+        if not (lectures or topics):
+            messages.info(request, "All identified lectures and topics already exist. No changes made.")
+            return redirect(back)
+        messages.success(request, f"Ready for review: {lectures} new lecture{'s' if lectures != 1 else ''} "
+                                  f"and {topics} new topic{'s' if topics != 1 else ''}.")
+    return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
+
+
+@login_required
+@require_POST
 @transaction.atomic
 def approve_handout(request, course_id, document_id):
     course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
     require_active_course(course)
     document = get_object_or_404(
         course.documents.select_for_update(), pk=document_id,
-        processing_version=HANDOUT_VERSION, status=Document.Status.NEEDS_REVIEW,
+        processing_version__in=GENERATION_VERSIONS, status=Document.Status.NEEDS_REVIEW,
     )
-    job = get_object_or_404(document.processing_jobs, status="succeeded")
-    ids = job.processing_report["lecture_ids"]
-    lectures = course.lectures.filter(pk__in=ids)
+    job = document.processing_jobs.filter(status="succeeded").order_by("-pk").first()
+    if not job or (document.processing_version == OUTLINE_VERSION and request.POST.get("job") != str(job.pk)):
+        messages.error(request, "This review is out of date. Review the latest content before approving.")
+        return redirect("courses:course_detail", course_id=course.pk)
+    if document.processing_version == OUTLINE_VERSION and request.POST.get("reviewed") != "yes":
+        messages.error(request, "Confirm that you reviewed the outline additions before approving.")
+        return redirect(reverse("courses:course_detail", args=[course.pk]) + f"#review-{document.pk}")
+    report = job.processing_report
+    lectures = course.lectures.filter(pk__in=report["lecture_ids"])
     lectures.update(is_verified=True)
-    Topic.objects.filter(lecture__in=lectures).update(is_verified=True)
+    if "topic_ids" in report:
+        Topic.objects.filter(lecture__course=course, pk__in=report["topic_ids"]).update(is_verified=True)
+    else:
+        # Existing handout jobs recorded only the lectures they created.
+        Topic.objects.filter(lecture__in=lectures).update(is_verified=True)
     document.approved_by = request.user
     document.approved_at = timezone.now()
     document.status = Document.Status.READY
     document.save(update_fields=["approved_by", "approved_at", "status"])
-    messages.success(request, "Handout approved.")
+    messages.success(request, "Outline content approved." if document.processing_version == OUTLINE_VERSION else "Handout approved.")
     return redirect("courses:course_detail", course_id=course.pk)
 
 
@@ -375,6 +483,15 @@ def course_set_active(request, course_id, active):
 # ==========================================
 
 
+def lecture_location(course, lecture):
+    url = reverse("courses:course_detail", args=[course.pk])
+    if lecture.number <= LECTURES_PER_PAGE:
+        return url
+    earlier = course.lectures.filter(number__lt=lecture.number).count()
+    page = earlier // LECTURES_PER_PAGE + 1
+    return f"{url}?page={page}#lecture-{lecture.pk}" if page > 1 else url
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def lecture_create(request, course_id):
@@ -412,10 +529,7 @@ def lecture_create(request, course_id):
                     "Lecture created successfully."
                 )
 
-                return redirect(
-                    "courses:course_detail",
-                    course_id=course.pk,
-                )
+                return redirect(lecture_location(course, lecture))
 
     else:
 
@@ -474,10 +588,7 @@ def lecture_edit(request, course_id, lecture_id):
                     "Lecture updated successfully."
                 )
 
-                return redirect(
-                    "courses:course_detail",
-                    course_id=course.pk,
-                )
+                return redirect(lecture_location(course, lecture))
 
     else:
 
@@ -493,10 +604,7 @@ def lecture_edit(request, course_id, lecture_id):
             "form": form,
             "page_title": "Edit Lecture",
             "submit_label": "Save Changes",
-            "cancel_url": reverse(
-                "courses:course_detail",
-                args=[course.pk],
-            ),
+            "cancel_url": lecture_location(course, lecture),
         },
     )
 
@@ -553,10 +661,7 @@ def topic_create(request, course_id, lecture_id):
                     "Topic created successfully."
                 )
 
-                return redirect(
-                    "courses:course_detail",
-                    course_id=course.pk,
-                )
+                return redirect(lecture_location(course, lecture))
 
     else:
 
@@ -569,10 +674,7 @@ def topic_create(request, course_id, lecture_id):
             "form": form,
             "page_title": "Create Topic",
             "submit_label": "Create Topic",
-            "cancel_url": reverse(
-                "courses:course_detail",
-                args=[course.pk],
-            ),
+            "cancel_url": lecture_location(course, lecture),
         },
     )
 
@@ -630,10 +732,7 @@ def topic_edit(
                     "Topic updated successfully."
                 )
 
-                return redirect(
-                    "courses:course_detail",
-                    course_id=course.pk,
-                )
+                return redirect(lecture_location(course, lecture))
 
     else:
 
@@ -649,10 +748,7 @@ def topic_edit(
             "form": form,
             "page_title": "Edit Topic",
             "submit_label": "Save Changes",
-            "cancel_url": reverse(
-                "courses:course_detail",
-                args=[course.pk],
-            ),
+            "cancel_url": lecture_location(course, lecture),
         },
     )
 # ==========================================
@@ -779,7 +875,4 @@ def topic_delete(request, course_id, lecture_id, topic_id):
             "contains protected content."
         )
 
-    return redirect(
-        "courses:course_detail",
-        course_id=course.pk,
-    )
+    return redirect(lecture_location(course, lecture))

@@ -1,12 +1,17 @@
 from django.urls import path
 
-from . import materials, views
+from . import materials, outlines, views
 
 
 app_name = "courses"
 
 
 urlpatterns = [
+    path("materials/<int:pk>/create-content/", views.create_outline_content, name="create_outline_content"),
+    path("<int:course_id>/outlines/", outlines.course_outlines, name="course_outlines"),
+    path("materials/<int:pk>/outlines/", outlines.workspace, name="outlines"),
+    path("materials/<int:pk>/outlines/<int:version>/", outlines.workspace, name="outline_version"),
+    path("materials/<int:pk>/outlines/<int:version>/export/", outlines.download, name="outline_export"),
     path("materials/", materials.document_list, name="document_list"),
     path("materials/upload/", materials.upload, name="material_upload"),
     path("materials/<int:pk>/", materials.detail, name="document_detail"),

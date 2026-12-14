@@ -1,0 +1,4 @@
+<div class="small text-secondary">
+    {% if section.heading_type == "implicit" %}<span class="badge bg-secondary">Inferred heading</span>{% endif %}
+    {% if section.start_anchor %}Start phrase &ldquo;{{ section.start_anchor }}&rdquo;{% else %}Missing start phrase{% endif %}
+</div>

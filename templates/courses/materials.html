@@ -62,8 +62,9 @@
                     <td class="text-nowrap">{{ document.file_size|filesizeformat }}</td>
                     <td>{% include "courses/material_status.html" %}</td>
                     <td class="text-nowrap">{{ document.uploaded_at|date:"d M Y" }}</td>
-                    <td><div class="d-flex gap-2">
+                    <td><div class="d-flex flex-wrap gap-2">
                         <a class="btn btn-outline-primary btn-sm" href="{{ detail_url }}">View</a>
+                        <a class="btn btn-outline-primary btn-sm" href="{% url 'courses:course_outlines' document.course_id %}">Outline</a>
                         <a class="btn btn-outline-secondary btn-sm" href="{% url 'courses:document_download' document.pk %}">Download</a>
                         {% if document.course.is_active %}
                         <a class="btn btn-outline-danger btn-sm" href="{% url 'courses:document_confirm_delete' document.pk %}"

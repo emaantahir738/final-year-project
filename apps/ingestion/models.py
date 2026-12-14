@@ -15,6 +15,26 @@ from apps.courses.models import (
 )
 
 
+class OutlineVersion(models.Model):
+    """An imported draft snapshot. Corrections create a new version."""
+
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="outlines")
+    version = models.PositiveIntegerField()
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    imported_at = models.DateTimeField(auto_now_add=True)
+    extraction_version = models.CharField(max_length=32)
+    payload = models.JSONField()
+    warnings = models.JSONField(default=list)
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["document", "version"], name="unique_outline_version"),
+            models.UniqueConstraint(fields=["document", "digest"], name="unique_outline_content"),
+        ]
+
+
 # ============================================================
 # Document Page Model
 # ============================================================

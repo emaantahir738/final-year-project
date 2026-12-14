@@ -82,6 +82,7 @@ class Course(models.Model):
     class Meta:
 
         ordering = ["code"]
+        indexes = [models.Index(fields=["created_by", "code"], name="course_owner_code_idx")]
 
         verbose_name = "Course"
 
@@ -223,6 +224,7 @@ class Topic(models.Model):
     class Meta:
 
         ordering = ["lecture", "sequence", "id"]
+        indexes = [models.Index(fields=["lecture", "sequence", "id"], name="topic_lecture_order_idx")]
 
         constraints = [
 
@@ -279,7 +281,9 @@ class Document(models.Model):
 
     class DocumentType(models.TextChoices):
 
-        HANDOUT = "handout", "Course Handout"
+        HANDOUT = "handout", "Handouts"
+        OUTLINE = "outline", "Outline"
+        LECTURE = "lecture", "Lectures"
         PAST_PAPER = "past_paper", "Past Paper"
         OTHER = "other", "Other"
 
@@ -382,6 +386,10 @@ class Document(models.Model):
     class Meta:
 
         ordering = ["-uploaded_at"]
+        indexes = [
+            models.Index(fields=["course", "document_type", "-uploaded_at", "-id"], name="doc_course_type_recent_idx"),
+            models.Index(fields=["-uploaded_at", "-id"], name="doc_recent_idx"),
+        ]
 
         constraints = [
 

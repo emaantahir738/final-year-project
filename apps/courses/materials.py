@@ -27,14 +27,19 @@ logger = logging.getLogger(__name__)
 
 class UploadForm(forms.Form):
     course = forms.ModelChoiceField(queryset=Course.objects.none())
-    title = forms.CharField(max_length=255, required=False, help_text="Defaults to the filename.")
-    document_type = forms.ChoiceField(choices=Document.DocumentType.choices, label="Material type")
+    document_type = forms.ChoiceField(choices=Document.DocumentType.choices, label="Material type",
+                                      initial=Document.DocumentType.HANDOUT)
+    title = forms.CharField(max_length=255, required=False, label="Document title",
+                            help_text="Changing the material type resets this title. You can edit it afterward.")
     file = forms.FileField(label="PDF file", max_length=255, widget=forms.FileInput(
         attrs={"accept": ".pdf,application/pdf"},
     ))
 
     def __init__(self, *args, courses, **kwargs):
         super().__init__(*args, **kwargs)
+        kind = self["document_type"].value()
+        if kind in Document.DocumentType.values:
+            self.initial.setdefault("title", Document.DocumentType(kind).label)
         self.fields["course"].queryset = courses.filter(is_active=True)
         self.fields["file"].help_text = (
             f"Up to {settings.PDF_MAX_SIZE_MB} MB and {settings.PDF_MAX_PAGES} pages. "
@@ -51,8 +56,8 @@ def library(user):
 @login_required
 @require_GET
 def document_list(request):
-    courses = managed_courses(request.user)
-    documents = library(request.user).select_related("course")
+    courses = managed_courses(request.user).only("code", "title")
+    documents = library(request.user).select_related("course").defer("course__description", "error_message")
     query = request.GET.get("q", "").strip()
     course = request.GET.get("course", "")
     kind = request.GET.get("type", "")
@@ -82,7 +87,8 @@ def store_pdf(user, data):
     upload = data["file"]
     metadata = validate_pdf(upload)
     document = Document(
-        uploaded_by=user, title=data["title"], document_type=data["document_type"],
+        uploaded_by=user, title=data["title"] or Document.DocumentType(data["document_type"]).label,
+        document_type=data["document_type"],
         original_filename=metadata["original_filename"], file_hash=metadata["sha256"],
         file_size=metadata["file_size"], total_pages=metadata["page_count"],
     )
@@ -102,14 +108,7 @@ def store_pdf(user, data):
     return document
 
 
-@login_required
-@require_http_methods(["GET", "POST"])
-def upload(request):
-    courses = managed_courses(request.user)
-    form = UploadForm(
-        request.POST if request.method == "POST" else None, request.FILES or None,
-        courses=courses, initial={"course": request.GET.get("course")},
-    )
+def save_upload(request, form):
     if request.method == "POST" and form.is_valid():
         if retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
             form.add_error(None, "Daily upload limit reached. Please try again tomorrow.")
@@ -125,9 +124,26 @@ def upload(request):
             else:
                 messages.success(request, "Material uploaded.")
                 return redirect("courses:document_detail", pk=document.pk)
+    return None
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def upload(request):
+    courses = managed_courses(request.user)
+    form = UploadForm(
+        request.POST if request.method == "POST" else None, request.FILES or None,
+        courses=courses, initial={
+            "course": request.GET.get("course"),
+            "document_type": request.GET.get("type", Document.DocumentType.HANDOUT),
+        },
+    )
+    response = save_upload(request, form)
+    if response is not None:
+        return response
     return render(request, "courses/catalogue_form.html", {
-        "form": form, "page_title": "Upload material", "submit_label": "Upload PDF",
-        "form_description": "Store a private PDF without AI processing. For lecture generation, use Upload handout on the course page instead.",
+        "form": form, "page_title": "Upload material", "submit_label": "Upload material",
+        "form_description": "Choose Outline to upload a course outline as a PDF. Each upload is stored privately without AI processing.",
         "cancel_url": reverse("courses:document_list"),
     })
 

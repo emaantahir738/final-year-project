@@ -62,6 +62,7 @@ INSTALLED_APPS = [
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "apps.accounts.middleware.security_headers",
     "django.contrib.sessions.middleware.SessionMiddleware",
     # Let CommonMiddleware correct missing trailing slashes before handling 404s.
     "apps.accounts.middleware.redirect_missing_page",
@@ -108,6 +109,7 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "accounts:dashboard"
 LOGOUT_REDIRECT_URL = "accounts:login"
 SESSION_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 LOGGING = {
     "version": 1, "disable_existing_loggers": False,

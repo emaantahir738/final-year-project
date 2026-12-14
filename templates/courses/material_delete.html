@@ -9,7 +9,7 @@
         <p>Wait for processing to finish before deleting this material.</p>
         <a href="{{ cancel_url }}">Return to materials</a>
     {% elif document.status == "archived" %}
-        <p>Deleting this PDF permanently removes its processing history. Lectures and topics stay in the course.</p>
+        <p>Deleting this PDF permanently removes its outline versions and processing history. Lectures and topics stay in the course.</p>
         <form method="post" action="{% url 'courses:document_delete' document.pk %}">
             {% csrf_token %}
             <label><input type="checkbox" name="confirm" value="delete" required> I understand this cannot be undone.</label>
