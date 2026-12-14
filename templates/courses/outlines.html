@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Course outline &middot; {{ document.course.code }}{% endblock %}
+{% block content %}
+<header class="mb-4">
+    <p class="role mb-1"><a href="{% url 'courses:course_detail' document.course_id %}">{{ document.course.code }}</a> &middot; Course outline &middot; {{ document.total_pages }} physical pages</p>
+    <h1 class="mb-2">{{ document.display_title }}</h1>
+    <a href="{% url 'courses:document_preview' document.pk %}" target="_blank" rel="noopener">Open original PDF</a>
+</header>
+<div class="row g-4">
+    <aside class="col-lg-4">
+        <a class="btn btn-outline-primary mb-3" href="{% url 'courses:course_outlines' document.course_id %}">Course outline PDFs</a>
+        {% if versions %}
+        <nav aria-label="Outline history" class="card p-4">
+            <h2 class="h5">Version history</h2>
+            {% for item in versions %}
+            <a class="py-2" href="{% url 'courses:outline_version' document.pk item.version %}"{% if item.version == draft.version %} aria-current="page"{% endif %}>
+                Version {{ item.version }} &middot; {{ item.imported_at|date:"d M Y, H:i" }}
+            </a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+    </aside>
+    <div class="col-lg-8">
+        <section class="card p-4 text-break">
+            {% if draft %}
+            <div class="d-flex flex-wrap align-items-center gap-2 justify-content-between">
+                <h2 class="h4 mb-0">Draft version {{ draft.version }}</h2>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'courses:outline_export' document.pk draft.version %}">Export JSON</a>
+            </div>
+            <p class="text-secondary mt-2">{{ draft.payload.lectures|length }} lecture{{ draft.payload.lectures|length|pluralize }} &middot; Imported by {{ draft.imported_by|default:"Deleted user" }} &middot; Extractor {{ draft.extraction_version }}</p>
+            {% if draft.warnings %}
+            <details class="alert alert-warning">
+                <summary>Source checks to review ({{ draft.warnings|length }})</summary>
+                <ul class="mb-0">{% for warning in draft.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+            </details>
+            {% endif %}
+            {% if draft.payload.identified_gaps %}
+            <details class="alert alert-secondary">
+                <summary>Gaps reported in the outline ({{ draft.payload.identified_gaps|length }})</summary>
+                <ul>{% for gap in draft.payload.identified_gaps %}<li>Page {{ gap.page }} &mdash; {{ gap.issue }}</li>{% endfor %}</ul>
+            </details>
+            {% endif %}
+            {% for lecture in draft.payload.lectures %}
+            <details class="border-top py-3"{% if forloop.first %} open{% endif %}>
+                <summary class="fw-bold">{{ lecture.lecture_number }}. {{ lecture.title }} &middot; pp. {{ lecture.start_page }}&ndash;{{ lecture.end_page }}</summary>
+                {% include "courses/outline_anchor.html" with section=lecture %}
+                {% for topic in lecture.topics %}
+                <div class="ms-3 my-3">
+                    <strong>{{ lecture.lecture_number }}.{{ topic.topic_number }} {{ topic.title }}</strong> &middot; pp. {{ topic.start_page }}&ndash;{{ topic.end_page }}
+                    {% include "courses/outline_anchor.html" with section=topic %}
+                    {% if topic.subtopics %}
+                    <ul>{% for sub in topic.subtopics %}
+                        <li>{{ sub.title }} &middot; pp. {{ sub.start_page }}&ndash;{{ sub.end_page }}
+                            {% include "courses/outline_anchor.html" with section=sub %}
+                        </li>
+                    {% endfor %}</ul>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </details>
+            {% endfor %}
+            {% if draft.payload.supplementary_content %}
+            <section class="border-top pt-3">
+                <h3 class="h5">AI suggestions</h3>
+                <p class="text-secondary">These additions are separate from the original PDF.</p>
+                {% for note in draft.payload.supplementary_content %}
+                    <strong>Lecture {{ note.lecture_number }} &middot; Topic {{ note.topic_number }}</strong>
+                    <p>{{ note.content|linebreaksbr }}</p>
+                {% endfor %}
+            </section>
+            {% endif %}
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}

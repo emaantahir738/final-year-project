@@ -1,7 +1,9 @@
+from itertools import batched
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from .models import Course, Topic
+from .models import Course, Lecture, Topic
 from .permissions import managed_courses, require_active_course
 
 
@@ -21,24 +23,23 @@ def copy_course(source, destination, user):
     require_active_course(source)
     destination.created_by = user
     destination.save(force_insert=True)
-    for lecture in source.lectures.prefetch_related("topics"):
-        copied = destination.lectures.create(
-            number=lecture.number,
-            title=lecture.title,
-            description=lecture.description,
-            discovery_source=lecture.discovery_source,
-            is_verified=lecture.is_verified,
-        )
-        Topic.objects.bulk_create([
-            Topic(
-                lecture=copied,
-                sequence=topic.sequence,
-                title=topic.title,
-                normalized_title=topic.normalized_title,
-                description=topic.description,
-                discovery_source=topic.discovery_source,
-                is_verified=topic.is_verified,
-            )
-            for topic in lecture.topics.all()
+    originals = source.lectures.order_by("number")
+    # Bound memory even for courses with long generated notes.
+    for group in batched(originals.iterator(chunk_size=100), 100):
+        copies = Lecture.objects.bulk_create([
+            Lecture(course=destination, number=item.number, title=item.title,
+                    description=item.description, discovery_source=item.discovery_source,
+                    is_verified=item.is_verified)
+            for item in group
         ])
+        mapping = {item.pk: copy.pk for item, copy in zip(group, copies)}
+        topics = Topic.objects.filter(lecture_id__in=mapping).order_by("lecture_id", "sequence", "pk")
+        for batch in batched(topics.iterator(chunk_size=200), 200):
+            Topic.objects.bulk_create([
+                Topic(lecture_id=mapping[item.lecture_id], sequence=item.sequence,
+                      title=item.title, normalized_title=item.normalized_title,
+                      description=item.description, discovery_source=item.discovery_source,
+                      is_verified=item.is_verified)
+                for item in batch
+            ])
     return destination

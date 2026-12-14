@@ -13,6 +13,26 @@ class AuthorizationTests(AccountTestCase):
         cls.legacy = make_account("legacy", is_staff=True)
         cls.admin = make_account("admin", is_staff=True, is_superuser=True)
 
+    def test_browser_policy_and_private_pages(self):
+        login = self.client.get(reverse("accounts:login"))
+        self.assertTrue(login.cookies["csrftoken"]["httponly"])
+        for user, view in ((self.teacher, "courses:course_list"), (self.student, "accounts:student_dashboard"),
+                           (self.admin, "admin:index")):
+            with self.subTest(view=view):
+                self.client.force_login(user)
+                response = self.client.get(reverse(view))
+                self.assertEqual(response.status_code, 200)
+                self.assertIn("private", response["Cache-Control"])
+                self.assertIn("no-store", response["Cache-Control"])
+                self.assertIn("camera=()", response["Permissions-Policy"])
+                policy = response["Content-Security-Policy"].split("; ")
+                self.assertIn("script-src 'self'", policy)
+                self.assertIn("script-src-attr 'none'", policy)
+                self.assertIn("form-action 'self'", policy)
+                self.assertIn("frame-ancestors 'none'", policy)
+                self.assertIn("frame-src 'self'", policy)
+                self.assertNotContains(response, "onclick=")
+
     def test_personalized_home_and_dashboard_navigation(self):
         for user, page in [(self.student, "student_dashboard"), (self.teacher, "teacher_dashboard")]:
             user.first_name, user.last_name = "Mira", "Ahmed"

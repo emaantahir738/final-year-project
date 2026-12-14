@@ -118,11 +118,30 @@ Local development uses HTTPS and SQLite. See [release checks and deployment inst
 The system is intended to support academic learning and examination preparation. Past-paper analysis provides guidance based on historical patterns and does not predict or guarantee future examination questions.
 ## Course Material Management
 
-Run `python manage.py migrate` after updating. Open **Teacher Dashboard → Course Material Management** to search, filter, upload, preview and download private PDFs. The **Course materials** shortcut on a course preselects that course. Teachers manage their own courses and superusers can manage all courses.
+Run `python manage.py migrate` after updating. Open **Teacher Dashboard â†’ Course Material Management** to search, filter, upload, preview and download private PDFs. The **Course materials** shortcut on a course preselects that course. Teachers manage their own courses and superusers can manage all courses.
 
 Library uploads are storage-only. For AI extraction, use **Upload handout** on the course page instead. Both workflows share the same private storage, validation, daily upload allowance and per-course SHA-256 duplicate check. Renaming or archiving a file does not make it eligible for another upload to the same course.
 
 Open **View** to archive a material. Restore returns it to its earlier status. Permanent deletion requires archival and explicit confirmation. Active processing jobs and protected mapping history prevent deletion. The PDF is removed after database commit, while existing lectures and topics remain. Keep `data/private_media` outside publicly served directories.
+
+## Course outline PDFs
+
+Open **Course Management > Outline** to view the course's outline PDFs or upload one.
+Alternatively, choose **Course Material Management > Upload material > Outline** and select a PDF.
+The file is stored privately with the same validation, duplicate checks and access rules as other materials.
+Uploading alone does not start generation. Select **Create Content from Outline** on the course's
+Outline page or the PDF's detail page to send the extracted text to OpenAI. This requires
+`OPENAI_API_KEY` and uses the same worker as handouts when queuing is enabled.
+After a successful run with no unreadable pages, the app saves the generated draft with the job.
+Repeat runs reuse it without another OpenAI call when the PDF, course title, model, prompt and
+processing version match. Runs without a matching draft can incur charges.
+
+Lectures are matched by normalized title within the course and topics by normalized title within
+each lecture. Capitalization, Unicode normalization and whitespace differences are ignored. Renamed
+or paraphrased titles can still appear as new items. Existing descriptions are preserved. If multiple
+lectures match, resolve the ambiguous titles before retrying. Review the linked additions, including
+any examples inferred from headings, tick the review checkbox and select **Approve outline content**. Approval applies only
+to that run's additions. Existing structured draft history remains available from the source material.
 
 ## Handout import
 

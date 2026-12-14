@@ -122,6 +122,18 @@ class HandoutTests(AccountTestCase):
         self.assertEqual(self.course.documents.get().status, Document.Status.FAILED)
 
     @override_settings(HANDOUT_QUEUE=True)
+    def test_changed_file_is_rejected_before_processing(self):
+        self.client.post(self.url, {"handout": handout()})
+        document = self.course.documents.get()
+        with document.file.open("wb") as stored:
+            stored.write(b"changed after upload")
+        call_command("process_handouts", once=True)
+        self.parse.assert_not_called()
+        document.refresh_from_db()
+        self.assertEqual(document.status, Document.Status.FAILED)
+        self.assertFalse(self.course.lectures.exists())
+
+    @override_settings(HANDOUT_QUEUE=True)
     def test_failed_job_retries_same_file(self):
         upload = handout()
         self.client.post(self.url, {"handout": upload})

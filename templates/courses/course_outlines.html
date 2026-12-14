@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Course outline &middot; {{ course.code }}{% endblock %}
+{% block content %}
+<p class="role mb-1">{{ course }}</p>
+<h1>Course outline</h1>
+<div class="row g-4">
+    {% if course.is_active %}
+    <div class="col-lg-5">
+        <form class="card p-4" method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <h2 class="h5 mb-3">Upload outline PDF</h2>
+            {% if form.errors %}<div class="alert alert-danger" role="alert">{{ form.errors }}</div>{% endif %}
+            <label class="form-label" for="{{ form.title.id_for_label }}">Document title</label>
+            {{ form.title }}
+            <label class="form-label mt-3" for="{{ form.file.id_for_label }}">Outline PDF</label>
+            {{ form.file }}
+            <div class="form-text">{{ form.file.help_text }}</div>
+            <button class="btn btn-primary mt-4" type="submit">Upload outline</button>
+        </form>
+    </div>
+    {% endif %}
+    <div class="col">
+        <section class="card p-4">
+            <h2 class="h5 mb-3">Outline PDFs</h2>
+            {% for document in documents %}
+            <div class="py-3 border-top">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="text-break">
+                        <a class="fw-bold" href="{% url 'courses:document_detail' document.pk %}">{{ document.display_title }}</a>
+                        <div class="small text-secondary">
+                            {% if document.title %}{{ document.original_filename }} &middot; {% endif %}
+                            {{ document.total_pages }} page{{ document.total_pages|pluralize }} &middot; {{ document.uploaded_at|date:"d M Y" }}
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:document_detail' document.pk %}">View</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="{% url 'courses:document_download' document.pk %}">Download</a>
+                    </div>
+                </div>
+                {% include "courses/outline_generation.html" %}
+            </div>
+            {% empty %}
+            <p class="text-secondary">No active outline PDFs for this course.</p>
+            {% endfor %}
+            {% include "courses/pagination.html" with page=documents %}
+            <a class="mt-2" href="{% url 'courses:document_list' %}?course={{ course.pk }}&amp;type=outline&amp;status=archived">Archived outlines</a>
+        </section>
+    </div>
+</div>
+{% endblock %}

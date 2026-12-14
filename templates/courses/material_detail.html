@@ -20,6 +20,14 @@
         </section>
     </div>
     <div class="col-lg-4">
+        <section class="card p-4 mb-3">
+            <h2 class="h5">Course outline</h2>
+            <a href="{% url 'courses:course_outlines' document.course_id %}" class="btn btn-outline-primary">Course outline PDFs</a>
+            {% include "courses/outline_generation.html" %}
+            {% if document.outlines.exists %}
+                <a class="mt-3" href="{% url 'courses:outlines' document.pk %}">View previous drafts</a>
+            {% endif %}
+        </section>
         <section class="card p-4">
             <h2 class="h5 mb-3">Document details</h2>
             <dl class="mb-2">
@@ -42,7 +50,7 @@
                     <summary class="text-danger fw-bold">Delete permanently</summary>
                     <form method="post" action="{% url 'courses:document_delete' document.pk %}">
                         {% csrf_token %}
-                        <p class="mt-3">This removes the PDF and its processing history. Existing lectures and topics stay in the course.</p>
+                        <p class="mt-3">This removes the PDF, its outline versions and its processing history. Existing lectures and topics stay in the course.</p>
                         <label class="mb-3"><input type="checkbox" name="confirm" value="delete" required> I understand this cannot be undone.</label>
                         <button class="btn btn-danger">Delete permanently</button>
                     </form>

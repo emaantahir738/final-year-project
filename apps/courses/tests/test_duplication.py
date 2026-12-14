@@ -74,7 +74,8 @@ class DuplicationTests(AccountTestCase):
         self.assertEqual(Course.objects.count(), 1)
 
     def test_failure_rolls_back_entire_copy(self):
-        self.source.lectures.create(number=1, title="Loops")
+        lecture = self.source.lectures.create(number=1, title="Loops")
+        lecture.topics.create(title="While")
         with patch.object(Topic.objects, "bulk_create", side_effect=IntegrityError):
             response = self.client.post(self.url, self.data)
         self.assertContains(response, "Could not copy")
