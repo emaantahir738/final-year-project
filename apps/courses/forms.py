@@ -1,4 +1,5 @@
 from django import forms
+from apps.ingestion.services.pptx_validator import validate_pptx
 
 from .models import (
     Course,
@@ -167,3 +168,119 @@ class TopicForm(BaseCatalogueForm):
             )
 
         return title
+class PowerPointUploadForm(forms.Form):
+
+    course = forms.ModelChoiceField(
+        queryset=Course.objects.none(),
+        label="Select Course",
+        widget=forms.Select(
+            attrs={"class": "form-select"}
+        )
+    )
+
+    lecture_number = forms.IntegerField(
+        label="Lecture Number",
+        min_value=1,
+        widget=forms.NumberInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter lecture number"
+            }
+        )
+    )
+
+    presentation = forms.FileField(
+        label="PowerPoint Presentation",
+        widget=forms.ClearableFileInput(
+            attrs={
+                "class": "form-control",
+                "accept": ".pptx"
+            }
+        )
+    )
+
+    confirm_create_lecture = forms.BooleanField(
+        label="Create lecture if it does not exist",
+        required=False,
+        widget=forms.CheckboxInput(
+            attrs={"class": "form-check-input"}
+        )
+    )
+
+    lecture_title = forms.CharField(
+        label="New Lecture Title",
+        max_length=255,
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "class": "form-control",
+                "placeholder": "Enter new lecture title"
+            }
+        )
+    )
+
+    def __init__(self, *args, courses=None, **kwargs):
+
+        super().__init__(*args, **kwargs)
+
+        self.lecture_exists = False
+
+        if courses is not None:
+
+            self.fields["course"].queryset = courses
+    def clean_presentation(self):
+
+        file = self.cleaned_data["presentation"]
+
+        course = self.cleaned_data.get("course")
+
+        self.pptx_result = validate_pptx(
+            file,
+            course=course
+        )
+
+        return file
+
+    def clean(self):
+
+        cleaned_data = super().clean()
+
+        course = cleaned_data.get("course")
+
+        lecture_number = cleaned_data.get(
+            "lecture_number"
+        )
+
+        confirm_create = cleaned_data.get(
+            "confirm_create_lecture"
+        )
+
+        lecture_title = cleaned_data.get(
+            "lecture_title"
+        )
+
+        if course and lecture_number:
+
+            self.lecture_exists = Lecture.objects.filter(
+                course=course,
+                number=lecture_number
+            ).exists()
+
+            if not self.lecture_exists:
+
+                if not confirm_create:
+
+                    self.add_error(
+                        "confirm_create_lecture",
+                        "This lecture does not exist. "
+                        "Please confirm its creation."
+                    )
+
+                if not lecture_title:
+
+                    self.add_error(
+                        "lecture_title",
+                        "Please enter a title for the new lecture."
+                    )
+
+        return cleaned_data

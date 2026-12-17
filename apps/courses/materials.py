@@ -1,6 +1,7 @@
 """Teacher-only library. Uploading here never starts AI processing."""
 import logging
-
+from django.shortcuts import render
+from .forms import PowerPointUploadForm
 from django import forms
 from django.conf import settings
 from django.contrib import messages
@@ -21,6 +22,12 @@ from apps.accounts.limits import retry_after
 from apps.ingestion.services.validator import validate_pdf
 from .models import Course, Document
 from .permissions import managed_courses, require_active_course
+from django.core.exceptions import ValidationError
+from .models import LecturePresentation
+
+from apps.ingestion.services.pptx_processor import (
+    save_pptx_presentation
+)
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +145,17 @@ def upload(request):
             "document_type": request.GET.get("type", Document.DocumentType.HANDOUT),
         },
     )
+    form.fields["document_type"].choices = [
+
+        (value, label)
+
+        for value, label in form.fields[
+            "document_type"
+        ].choices
+
+        if value != Document.DocumentType.PPTX
+
+    ]
     response = save_upload(request, form)
     if response is not None:
         return response
@@ -151,10 +169,57 @@ def upload(request):
 @login_required
 @require_GET
 def detail(request, pk):
-    document = get_object_or_404(library(request.user).select_related("course", "uploaded_by"), pk=pk)
-    return render(request, "courses/material_detail.html", {
-        "document": document, "cancel_url": reverse("courses:document_list"),
-    })
+
+    document = get_object_or_404(
+
+        library(request.user).select_related(
+            "course",
+            "uploaded_by"
+        ),
+
+        pk=pk
+
+    )
+
+    if document.document_type == Document.DocumentType.PPTX:
+
+        presentation = get_object_or_404(
+
+            LecturePresentation.objects.select_related(
+                "lecture"
+            ),
+
+            document=document
+
+        )
+
+        return render(
+
+            request,
+
+            "courses/pptx_detail.html",
+
+            {
+                "document": document,
+                "presentation": presentation
+            }
+
+        )
+
+    return render(
+
+        request,
+
+        "courses/material_detail.html",
+
+        {
+            "document": document,
+            "cancel_url": reverse(
+                "courses:document_list"
+            )
+        }
+
+    )
 
 
 @login_required
@@ -162,28 +227,50 @@ def detail(request, pk):
 @never_cache
 @xframe_options_sameorigin
 def serve(request, pk, download=False):
-    document = get_object_or_404(library(request.user), pk=pk)
+
+    document = get_object_or_404(
+        library(request.user),
+        pk=pk
+    )
+
     try:
-        pdf = document.file.open("rb")
+
+        file = document.file.open("rb")
+
     except (OSError, ValueError) as error:
-        raise Http404("PDF unavailable") from error
-    response = FileResponse(pdf, content_type="application/pdf", as_attachment=download,
-                            filename=document.original_filename)
+
+        raise Http404(
+            "Document unavailable"
+        ) from error
+
+    if document.document_type == Document.DocumentType.PPTX:
+
+        content_type = (
+            "application/vnd.openxmlformats-"
+            "officedocument.presentationml.presentation"
+        )
+
+        download = True
+
+    else:
+
+        content_type = "application/pdf"
+
+    response = FileResponse(
+
+        file,
+
+        content_type=content_type,
+
+        as_attachment=download,
+
+        filename=document.original_filename
+
+    )
+
     response["X-Content-Type-Options"] = "nosniff"
+
     return response
-
-
-def locked_document(user, pk):
-    document = get_object_or_404(library(user).select_for_update().select_related("course"), pk=pk)
-    require_active_course(document.course)
-    return document
-
-
-def busy(document):
-    return document.status == Document.Status.PROCESSING or document.processing_jobs.filter(
-        status__in=["pending", "running"],
-    ).exists()
-
 
 @login_required
 @require_POST
@@ -245,3 +332,102 @@ def delete(request, pk):
     except ProtectedError:
         messages.error(request, "This material has protected references and cannot be deleted.")
     return redirect("courses:document_detail", pk=pk)
+@login_required
+@require_http_methods(["GET", "POST"])
+def pptx_upload(request):
+
+    courses = managed_courses(
+        request.user
+    ).filter(is_active=True)
+
+    if request.method == "POST":
+
+        form = PowerPointUploadForm(
+
+            request.POST,
+
+            request.FILES,
+
+            courses=courses
+
+        )
+
+        if form.is_valid():
+
+            try:
+
+                presentation = save_pptx_presentation(
+
+                    course=form.cleaned_data[
+                        "course"
+                    ],
+
+                    uploaded_by=request.user,
+
+                    uploaded_file=form.cleaned_data[
+                        "presentation"
+                    ],
+
+                    lecture_number=form.cleaned_data[
+                        "lecture_number"
+                    ],
+
+                    confirm_create_lecture=form.cleaned_data[
+                        "confirm_create_lecture"
+                    ],
+
+                    lecture_title=form.cleaned_data[
+                        "lecture_title"
+                    ],
+
+                    validation_result=form.pptx_result
+
+                )
+
+            except ValidationError as error:
+
+                form.add_error(
+                    None,
+                    error.messages
+                )
+
+            except OSError:
+
+                form.add_error(
+                    None,
+                    "Unable to save the presentation."
+                )
+
+            else:
+
+                messages.success(
+                    request,
+                    "PowerPoint uploaded successfully."
+                )
+
+                return redirect(
+                    "courses:document_detail",
+                    pk=presentation.document_id
+                )
+
+    else:
+
+        form = PowerPointUploadForm(
+
+            courses=courses,
+
+            initial={
+
+                "course": request.GET.get(
+                    "course", ""
+                )
+
+            }
+
+        )
+
+    return render(
+        request,
+        "courses/pptx_upload.html",
+        {"form": form}
+    )
