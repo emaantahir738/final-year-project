@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+
+{% block title %}Upload PowerPoint{% endblock %}
+
+{% block content %}
+
+<header class="mb-4">
+
+    <h1 class="mb-1">Upload PowerPoint Presentation</h1>
+
+    <p class="text-secondary mb-0">
+        Add PowerPoint slides to your course lectures.
+    </p>
+
+</header>
+
+<section class="card p-3 p-md-4">
+
+    <form method="POST" enctype="multipart/form-data">
+
+        {% csrf_token %}
+
+        {{ form.non_field_errors }}
+
+        <!-- Course Selection -->
+
+        <div class="mb-3">
+
+            <label class="form-label"
+                   for="{{ form.course.id_for_label }}">
+                Select Course
+            </label>
+
+            {{ form.course }}
+
+            <div class="text-danger">
+                {{ form.course.errors }}
+            </div>
+
+        </div>
+
+        <!-- Lecture Number -->
+
+        <div class="mb-3">
+
+            <label class="form-label"
+                   for="{{ form.lecture_number.id_for_label }}">
+                Lecture Number
+            </label>
+
+            {{ form.lecture_number }}
+
+            <div class="text-danger">
+                {{ form.lecture_number.errors }}
+            </div>
+
+        </div>
+
+        <!-- PowerPoint File -->
+
+        <div class="mb-3">
+
+            <label class="form-label"
+                   for="{{ form.presentation.id_for_label }}">
+                PowerPoint Presentation
+            </label>
+
+            {{ form.presentation }}
+
+            <small class="text-secondary">
+                Only PPTX files up to 25 MB are allowed.
+            </small>
+
+            <div class="text-danger">
+                {{ form.presentation.errors }}
+            </div>
+
+        </div>
+
+        <!-- Teacher Confirmation -->
+
+        <div class="form-check mb-3">
+
+            {{ form.confirm_create_lecture }}
+
+            <label class="form-check-label"
+                   for="{{ form.confirm_create_lecture.id_for_label }}">
+
+                Create lecture if it does not exist
+
+            </label>
+
+            <div class="text-danger">
+                {{ form.confirm_create_lecture.errors }}
+            </div>
+
+        </div>
+
+        <!-- New Lecture Title -->
+
+        <div class="mb-3">
+
+            <label class="form-label"
+                   for="{{ form.lecture_title.id_for_label }}">
+                New Lecture Title
+            </label>
+
+            {{ form.lecture_title }}
+
+            <small class="text-secondary">
+                Required only when creating a new lecture.
+            </small>
+
+            <div class="text-danger">
+                {{ form.lecture_title.errors }}
+            </div>
+
+        </div>
+
+        <!-- Submit Button -->
+
+        <button type="submit" class="btn btn-primary">
+
+            <i class="bi bi-upload me-1"
+               aria-hidden="true"></i>
+
+            Upload and Save PowerPoint
+
+        </button>
+
+        <!-- Cancel Button -->
+
+        <a href="{% url 'courses:document_list' %}"
+           class="btn btn-secondary">
+
+            Cancel
+
+        </a>
+
+    </form>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

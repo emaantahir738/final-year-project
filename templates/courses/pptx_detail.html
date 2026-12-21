@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+
+{% block title %}PowerPoint Details{% endblock %}
+
+{% block content %}
+
+<header class="mb-4">
+
+    <h1>{{ document.display_title }}</h1>
+
+    <p>Course: {{ document.course.code }}</p>
+
+    <p>Lecture: {{ presentation.lecture.number }}</p>
+
+    <p>Total Slides: {{ presentation.total_slides }}</p>
+
+    <p>Status: {{ document.get_status_display }}</p>
+
+</header>
+
+<div class="mb-4">
+
+    <a class="btn btn-primary"
+       href="{% url 'courses:document_download' document.pk %}">
+
+        Download PowerPoint
+
+    </a>
+
+    <a class="btn btn-secondary"
+       href="{% url 'courses:document_list' %}">
+
+        Back to Course Materials
+
+    </a>
+
+</div>
+
+<h2>Extracted Slide Content</h2>
+
+{% for slide in presentation.slides.all %}
+
+    <section class="card p-3 mb-3">
+
+        <h5>Slide {{ slide.slide_number }}</h5>
+
+        <div style="white-space: pre-wrap;">{{ slide.extracted_text }}</div>
+
+    </section>
+
+{% empty %}
+
+    <p>No slide content available.</p>
+
+{% endfor %}
+
+{% endblock %}

@@ -8,6 +8,7 @@ from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import Q
+from django.core.exceptions import ValidationError
 
 from apps.accounts.models import UserProfile
 from .storage import private_document_storage
@@ -286,6 +287,7 @@ class Document(models.Model):
         LECTURE = "lecture", "Lectures"
         PAST_PAPER = "past_paper", "Past Paper"
         OTHER = "other", "Other"
+        PPTX = "pptx", "PowerPoint Presentation"
 
     class Status(models.TextChoices):
 
@@ -427,3 +429,84 @@ class Document(models.Model):
             f"{self.course.code} - "
             f"{self.original_filename}"
         )
+class LecturePresentation(models.Model):
+
+    lecture = models.ForeignKey(
+        Lecture,
+        on_delete=models.CASCADE,
+        related_name="presentations"
+    )
+
+    document = models.OneToOneField(
+        "courses.Document",
+        on_delete=models.CASCADE,
+        related_name="lecture_presentation"
+    )
+
+    total_slides = models.PositiveIntegerField(
+        default=0
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    def clean(self):
+
+        if self.lecture_id and self.document_id:
+
+            if self.lecture.course_id != self.document.course_id:
+
+                raise ValidationError(
+                    "Lecture and presentation must "
+                    "belong to the same course."
+                )
+
+            if self.document.document_type != "pptx":
+
+                raise ValidationError(
+                    "The document must be a PowerPoint presentation."
+                )
+
+    def __str__(self):
+
+        return f"{self.lecture} - PowerPoint"
+class PresentationSlide(models.Model):
+
+    presentation = models.ForeignKey(
+        LecturePresentation,
+        on_delete=models.CASCADE,
+        related_name="slides"
+    )
+
+    slide_number = models.PositiveIntegerField()
+
+    extracted_text = models.TextField(
+        blank=True
+    )
+
+    created_at = models.DateTimeField(
+        auto_now_add=True
+    )
+
+    class Meta:
+
+        ordering = ["slide_number"]
+
+        constraints = [
+
+            models.UniqueConstraint(
+                fields=["presentation", "slide_number"],
+                name="unique_presentation_slide_number"
+            ),
+
+            models.CheckConstraint(
+                condition=models.Q(slide_number__gte=1),
+                name="valid_presentation_slide_number"
+            )
+
+        ]
+
+    def __str__(self):
+
+        return f"Slide {self.slide_number}"

@@ -14,6 +14,11 @@ urlpatterns = [
     path("materials/<int:pk>/outlines/<int:version>/export/", outlines.download, name="outline_export"),
     path("materials/", materials.document_list, name="document_list"),
     path("materials/upload/", materials.upload, name="material_upload"),
+    path(
+    "materials/pptx/upload/",
+    materials.pptx_upload,
+    name="pptx_upload"
+),
     path("materials/<int:pk>/", materials.detail, name="document_detail"),
     path("materials/<int:pk>/preview/", materials.serve, name="document_preview"),
     path("materials/<int:pk>/download/", materials.serve, {"download": True}, name="document_download"),
