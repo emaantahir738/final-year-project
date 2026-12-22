@@ -2,15 +2,21 @@
     <div class="mt-3">
         {% if document.status == "processing" %}
             <p role="status" class="mb-0">Generating content. Refresh to check progress.</p>
-        {% elif document.status == "needs_review" %}
-            <a class="btn btn-warning" href="{% url 'courses:course_detail' document.course_id %}#review-{{ document.pk }}">Review generated content</a>
         {% else %}
             {% if document.error_message %}<p class="text-danger">{{ document.error_message }}</p>{% endif %}
+            {% if document.status == "needs_review" and not document.local_draft %}
+                <p class="small mb-2">OpenAI notes are ready. Review them before generating again.</p>
+                <button class="btn btn-primary" disabled>Create Content from Outline</button>
+            {% else %}
             <form method="post" action="{% url 'courses:create_outline_content' document.pk %}" data-generate-outline>
                 {% csrf_token %}
-                <p class="small text-secondary mb-2">Adds only missing lectures and topics for your review. Reuses a matching saved draft when available. Otherwise, sends outline text to OpenAI and may incur charges.</p>
+                <p class="small text-secondary mb-2">{% if document.local_draft and document.status == "needs_review" %}Generate overviews and topics in place of the local study prompts. Teacher edits are preserved.{% else %}Add missing lectures and topics using a saved draft when available.{% endif %} Generating new notes sends outline text to OpenAI and may incur charges.</p>
                 <button type="submit" class="btn btn-primary">Create Content from Outline</button>
             </form>
+            {% endif %}
+            {% if document.status == "needs_review" %}
+                <a class="btn btn-warning mt-2" href="{% url 'courses:course_detail' document.course_id %}#review-{{ document.pk }}">{% if document.local_draft %}Review local draft{% else %}Review generated content{% endif %}</a>
+            {% endif %}
         {% endif %}
     </div>
 {% endif %}

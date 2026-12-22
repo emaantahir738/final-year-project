@@ -20,6 +20,14 @@
 
 <div class="mb-4">
 
+    {% if document.status != "archived" %}
+        <a class="btn btn-outline-primary" href="{{ lecture_url }}">View in Lecture {{ presentation.lecture.number }}</a>
+    {% elif document.course.is_active %}
+        <form class="d-inline" method="post" action="{% url 'courses:document_restore' document.pk %}">
+            {% csrf_token %}<button class="btn btn-outline-primary">Restore to lecture</button>
+        </form>
+    {% endif %}
+
     <a class="btn btn-primary"
        href="{% url 'courses:document_download' document.pk %}">
 

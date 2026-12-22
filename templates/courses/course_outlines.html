@@ -9,13 +9,16 @@
         <form class="card p-4" method="post" enctype="multipart/form-data">
             {% csrf_token %}
             <h2 class="h5 mb-3">Upload outline PDF</h2>
+            <p>Upload alone creates a local draft from numbered lecture tables. Choose OpenAI to generate a short overview and explained topics for each lecture.</p>
             {% if form.errors %}<div class="alert alert-danger" role="alert">{{ form.errors }}</div>{% endif %}
             <label class="form-label" for="{{ form.title.id_for_label }}">Document title</label>
             {{ form.title }}
             <label class="form-label mt-3" for="{{ form.file.id_for_label }}">Outline PDF</label>
             {{ form.file }}
             <div class="form-text">{{ form.file.help_text }}</div>
-            <button class="btn btn-primary mt-4" type="submit">Upload outline</button>
+            <p class="small text-secondary mt-3">Generating notes sends the course title and outline text to OpenAI and may incur API charges.</p>
+            <button class="btn btn-outline-primary" type="submit">Upload outline only</button>
+            <button class="btn btn-primary mt-2" type="submit" name="generate" value="yes">Upload and generate with OpenAI</button>
         </form>
     </div>
     {% endif %}

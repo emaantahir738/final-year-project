@@ -1,5 +1,6 @@
 """Teacher-only library. Uploading here never starts AI processing."""
 import logging
+from itertools import batched
 from django.shortcuts import render
 from .forms import PowerPointUploadForm
 from django import forms
@@ -9,7 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import OuterRef, Q, Subquery
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -19,6 +20,8 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.accounts.limits import retry_after
+from apps.ingestion.models import ProcessingJob
+from apps.ingestion.services.handouts import basic_outline, save_basic_outline
 from apps.ingestion.services.validator import validate_pdf
 from .models import Course, Document
 from .permissions import managed_courses, require_active_course
@@ -60,6 +63,13 @@ def library(user):
     return Document.objects.filter(course__in=managed_courses(user))
 
 
+def with_outline_status(documents):
+    latest = ProcessingJob.objects.filter(
+        document_id=OuterRef("pk"), status=ProcessingJob.Status.SUCCEEDED,
+    ).order_by("-pk")
+    return documents.annotate(local_draft=Subquery(latest.values("processing_report__local")[:1]))
+
+
 @login_required
 @require_GET
 def document_list(request):
@@ -99,6 +109,12 @@ def store_pdf(user, data):
         original_filename=metadata["original_filename"], file_hash=metadata["sha256"],
         file_size=metadata["file_size"], total_pages=metadata["page_count"],
     )
+    drafts, warning, added = [], "", 0
+    if document.document_type == Document.DocumentType.OUTLINE:
+        try:
+            drafts = basic_outline(upload)
+        except ValidationError as error:
+            warning = error.messages[0]
     try:
         with transaction.atomic():
             course = get_object_or_404(managed_courses(user).select_for_update(), pk=data["course"].pk)
@@ -108,11 +124,17 @@ def store_pdf(user, data):
             document.course = course
             document.file.save(upload.name, upload, save=False)
             document.save(force_insert=True)
+            if drafts:
+                try:
+                    with transaction.atomic():
+                        added, _ = save_basic_outline(document, drafts)
+                except ValidationError as error:
+                    warning = error.messages[0]
     except Exception:
         if document.file:
             document.file.delete(save=False)
         raise
-    return document
+    return document, added, warning
 
 
 def save_upload(request, form):
@@ -121,7 +143,7 @@ def save_upload(request, form):
             form.add_error(None, "Daily upload limit reached. Please try again tomorrow.")
         else:
             try:
-                document = store_pdf(request.user, form.cleaned_data)
+                document, added, warning = store_pdf(request.user, form.cleaned_data)
             except ValidationError as error:
                 form.add_error("file", error)
             except IntegrityError:
@@ -129,6 +151,17 @@ def save_upload(request, form):
             except OSError:
                 form.add_error(None, "Could not save the PDF in private storage. Please try again.")
             else:
+                if (document.document_type == Document.DocumentType.OUTLINE
+                        and request.POST.get("generate") == "yes" and not warning):
+                    from .views import generate_outline_response
+                    return generate_outline_response(request, document)
+                if added:
+                    label = "lecture" if added == 1 else "lectures"
+                    messages.success(request, f"Outline uploaded. {added} {label} prepared locally. Select Create Content from Outline for OpenAI notes.")
+                    return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{document.pk}")
+                if warning:
+                    messages.warning(request, f"PDF saved without adding lectures. {warning}")
+                    return redirect("courses:document_detail", pk=document.pk)
                 messages.success(request, "Material uploaded.")
                 return redirect("courses:document_detail", pk=document.pk)
     return None
@@ -161,7 +194,7 @@ def upload(request):
         return response
     return render(request, "courses/catalogue_form.html", {
         "form": form, "page_title": "Upload material", "submit_label": "Upload material",
-        "form_description": "Choose Outline to upload a course outline as a PDF. Each upload is stored privately without AI processing.",
+        "form_description": "PDFs stay private. Numbered lecture tables in outline PDFs create basic drafts for review without AI.",
         "cancel_url": reverse("courses:document_list"),
     })
 
@@ -172,7 +205,7 @@ def detail(request, pk):
 
     document = get_object_or_404(
 
-        library(request.user).select_related(
+        with_outline_status(library(request.user)).select_related(
             "course",
             "uploaded_by"
         ),
@@ -183,13 +216,15 @@ def detail(request, pk):
 
     if document.document_type == Document.DocumentType.PPTX:
 
+        from .views import presentation_location
+
         presentation = get_object_or_404(
 
             LecturePresentation.objects.select_related(
-                "lecture"
+                "lecture__course"
             ),
 
-            document=document
+            document=document, lecture__course_id=document.course_id
 
         )
 
@@ -201,7 +236,8 @@ def detail(request, pk):
 
             {
                 "document": document,
-                "presentation": presentation
+                "presentation": presentation,
+                "lecture_url": presentation_location(presentation),
             }
 
         )
@@ -246,8 +282,8 @@ def serve(request, pk, download=False):
     if document.document_type == Document.DocumentType.PPTX:
 
         content_type = (
-            "application/vnd.openxmlformats-"
-            "officedocument.presentationml.presentation"
+            "application/vnd.ms-powerpoint" if document.original_filename.lower().endswith(".ppt")
+            else "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         )
 
         download = True
@@ -271,6 +307,19 @@ def serve(request, pk, download=False):
     response["X-Content-Type-Options"] = "nosniff"
 
     return response
+
+
+def locked_document(user, pk):
+    document = get_object_or_404(library(user).select_for_update().select_related("course"), pk=pk)
+    require_active_course(document.course)
+    return document
+
+
+def busy(document):
+    return document.status == Document.Status.PROCESSING or document.processing_jobs.filter(
+        status__in=[ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING],
+    ).exists()
+
 
 @login_required
 @require_POST
@@ -304,13 +353,21 @@ def confirm_delete(request, pk):
     })
 
 
-def remove_private_file(storage, name, request):
-    if name and not Document.objects.filter(file=name).exists():
-        try:
-            storage.delete(name)
-        except OSError:
-            logger.exception("Private PDF cleanup failed for %s", name)
-            messages.warning(request, "The record was deleted but storage cleanup failed. Contact an administrator.")
+def remove_private_files(storage, names, request):
+    """After commit, remove only files no longer referenced by any material."""
+    failed = 0
+    for batch in batched(dict.fromkeys(filter(None, names)), 500):
+        shared = set(Document.objects.filter(file__in=batch).order_by().values_list("file", flat=True))
+        for name in batch:
+            if name in shared:
+                continue
+            try:
+                storage.delete(name)
+            except OSError:
+                failed += 1
+                logger.exception("Private material cleanup failed for %s", name)
+    if failed:
+        messages.warning(request, "Some uploaded files could not be removed from storage. Contact an administrator.")
 
 
 @login_required
@@ -326,7 +383,7 @@ def delete(request, pk):
             else:
                 storage, name = document.file.storage, document.file.name
                 document.delete()
-                transaction.on_commit(lambda: remove_private_file(storage, name, request))
+                transaction.on_commit(lambda: remove_private_files(storage, [name], request))
                 messages.success(request, "Material deleted.")
                 return redirect("courses:document_list")
     except ProtectedError:
@@ -399,16 +456,14 @@ def pptx_upload(request):
                 )
 
             else:
-
+                from .views import presentation_location
+                count = presentation.total_slides
+                label = "slide" if count == 1 else "slides"
                 messages.success(
                     request,
-                    "PowerPoint uploaded successfully."
+                    f"Added {count} {label} to Lecture {presentation.lecture.number}."
                 )
-
-                return redirect(
-                    "courses:document_detail",
-                    pk=presentation.document_id
-                )
+                return redirect(presentation_location(presentation))
 
     else:
 
@@ -420,7 +475,8 @@ def pptx_upload(request):
 
                 "course": request.GET.get(
                     "course", ""
-                )
+                ),
+                "lecture_number": request.GET.get("lecture_number", ""),
 
             }
 

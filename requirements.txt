@@ -48,3 +48,4 @@ typing-inspection==0.4.5
 typing_extensions==4.16.0
 tzdata==2026.6; sys_platform == "win32"
 python-pptx==1.0.2
+olefile==0.47

@@ -124,21 +124,48 @@ Library uploads are storage-only. For AI extraction, use **Upload handout** on t
 
 Open **View** to archive a material. Restore returns it to its earlier status. Permanent deletion requires archival and explicit confirmation. Active processing jobs and protected mapping history prevent deletion. The PDF is removed after database commit, while existing lectures and topics remain. Keep `data/private_media` outside publicly served directories.
 
+Choosing **Delete** on the course list permanently removes the entire course, including
+its outlines, handouts, presentations, archived materials, processing history, lectures
+and topics. Uploaded files are removed after the database commits unless another material
+still uses them. Archiving a course keeps its data.
+
+## PowerPoint lecture content
+
+Use **Add slides** on a lecture to preselect the course and lecture number. From **Course
+materials → Upload PowerPoint**, select the course and enter a lecture number or leave it
+blank for a file named `Lecture 5.ppt` or `Lec05.pptx`. Creating a missing lecture requires
+confirmation and a title.
+
+The upload accepts PowerPoint 97–2003 (`.ppt`) and `.pptx` files up to 25 MB. Extracted
+slide text appears under the lecture overview in slide order. Each presentation stays
+separate from existing notes and topics. Archiving or deleting the presentation removes
+its slide section from the lecture. Images are not transcribed. Uploads use local extraction.
+
 ## Course outline PDFs
 
 Open **Course Management > Outline** to view the course's outline PDFs or upload one.
 Alternatively, choose **Course Material Management > Upload material > Outline** and select a PDF.
 The file is stored privately with the same validation, duplicate checks and access rules as other materials.
-Uploading alone does not start generation. Select **Create Content from Outline** on the course's
-Outline page or the PDF's detail page to send the extracted text to OpenAI. This requires
+Uploading a searchable outline with a numbered lecture table creates basic lectures, reading
+references and study prompts locally for review. Numbering must start at 1 and be continuous.
+A declared lecture count must match. Matching numbered lectures are left intact, and a conflicting
+title stops the import without partially changing the course. Other PDFs remain in the library.
+
+For AI notes, choose **Upload and generate with OpenAI** or select **Create Content from Outline**
+on the uploaded PDF, outline list or local review page before approving. This sends the course
+title and extracted outline text to OpenAI. Generated overviews and explanations replace unchanged
+local placeholders. Teacher edits are preserved. A failed request keeps the local review available
+for retry. After successful generation, review the notes before generating again. This requires
 `OPENAI_API_KEY` and uses the same worker as handouts when queuing is enabled.
 After a successful run with no unreadable pages, the app saves the generated draft with the job.
 Repeat runs reuse it without another OpenAI call when the PDF, course title, model, prompt and
 processing version match. Runs without a matching draft can incur charges.
 
-Lectures are matched by normalized title within the course and topics by normalized title within
+For numbered outlines, each set of notes is keyed by lecture number. Titles and order come from
+the PDF. Incomplete groups are retried in smaller groups within the configured batch limit.
+Only a complete draft is saved. Other lectures are matched by normalized title within the course and topics by normalized title within
 each lecture. Capitalization, Unicode normalization and whitespace differences are ignored. Renamed
-or paraphrased titles can still appear as new items. Existing descriptions are preserved. If multiple
+or paraphrased titles can still appear as new items. Approved descriptions are preserved. If multiple
 lectures match, resolve the ambiguous titles before retrying. Review the linked additions, including
 any examples inferred from headings, tick the review checkbox and select **Approve outline content**. Approval applies only
 to that run's additions. Existing structured draft history remains available from the source material.

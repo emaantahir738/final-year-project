@@ -6,7 +6,7 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from .materials import UploadForm, library, save_upload
+from .materials import UploadForm, library, save_upload, with_outline_status
 from .models import Document
 from .permissions import managed_courses, require_active_course
 
@@ -27,7 +27,7 @@ def course_outlines(request, course_id):
         response = save_upload(request, form)
         if response is not None:
             return response
-    documents = course.documents.filter(document_type=Document.DocumentType.OUTLINE).exclude(
+    documents = with_outline_status(course.documents.filter(document_type=Document.DocumentType.OUTLINE)).exclude(
         status=Document.Status.ARCHIVED,
     ).order_by("-uploaded_at", "-pk")
     return render(request, "courses/course_outlines.html", {

@@ -122,7 +122,7 @@
                                     <form method="post" action="{% url 'courses:course_delete' course.id %}">
                                         {% csrf_token %}
                                         <button type="submit" class="btn btn-danger"
-                                                data-confirm="Permanently delete this course and all its lectures and topics? This action cannot be undone.">
+                                                data-confirm="Permanently delete {{ course.code }} and all its materials, including outlines, handouts, presentations, archived files, lectures, topics and processing history? This action cannot be undone.">
                                             Delete
                                         </button>
                                     </form>

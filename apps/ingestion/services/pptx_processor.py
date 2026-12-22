@@ -5,12 +5,12 @@ from django.db import transaction, IntegrityError
 from django.utils import timezone
 
 from apps.courses.models import (
-    Course,
     Lecture,
     Document,
     LecturePresentation,
     PresentationSlide,
 )
+from apps.courses.permissions import managed_courses
 
 
 logger = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ def save_pptx_presentation(
 
             # Check active course
 
-            course = Course.objects.select_for_update().filter(
+            course = managed_courses(uploaded_by).select_for_update().filter(
                 pk=course.pk,
                 is_active=True
             ).first()
@@ -63,7 +63,7 @@ def save_pptx_presentation(
 
             # Check whether lecture exists
 
-            lecture = Lecture.objects.filter(
+            lecture = Lecture.objects.select_for_update().filter(
                 course=course,
                 number=lecture_number
             ).first()

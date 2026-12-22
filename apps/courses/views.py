@@ -24,11 +24,12 @@ from pydantic import ValidationError as SchemaError
 
 from apps.accounts.limits import retry_after
 from apps.accounts.models import UserProfile
-from apps.ingestion.models import ProcessingJob
+from apps.ingestion.models import MappingRevision, ProcessingJob
 from apps.ingestion.services.handouts import (
     GENERATION_VERSIONS, OUTLINE_VERSION, fail, import_handout, process_pdf_job, start_outline_job,
 )
 from .duplication import copy_course, suggested_code
+from .materials import remove_private_files
 from .forms import (
     CourseForm,
     LectureForm,
@@ -39,6 +40,7 @@ from .models import (
     Course,
     Document,
     Lecture,
+    LecturePresentation,
     Topic,
     normalize_title,
 )
@@ -171,8 +173,12 @@ def course_detail(request, course_id):
         course_id,
     )
 
+    decks = LecturePresentation.objects.filter(document__course=course).exclude(
+        document__status=Document.Status.ARCHIVED,
+    ).select_related("document").prefetch_related("slides").order_by("created_at", "pk")
     lectures = Paginator(course.lectures.order_by("number").prefetch_related(
         Prefetch("topics", queryset=Topic.objects.order_by("lecture_id", "sequence", "pk")),
+        Prefetch("presentations", queryset=decks, to_attr="slide_decks"),
     ), LECTURES_PER_PAGE).get_page(request.GET.get("page"))
     handouts = course.documents.filter(processing_version__in=GENERATION_VERSIONS).exclude(
         status__in=["ready", "archived"]
@@ -186,6 +192,7 @@ def course_detail(request, course_id):
                 affected_ids=F("processing_report__affected_ids"),
                 topic_ids=F("processing_report__topic_ids"),
                 skipped_pages=F("processing_report__skipped_pages"),
+                local_draft=F("processing_report__local"),
             ).order_by("-pk")[:1], to_attr="review_jobs",
         ))
         prepare_reviews(course, handouts, lectures)
@@ -196,6 +203,7 @@ def course_detail(request, course_id):
         {
             **handout_form_context(course),
             "lectures": lectures,
+            "selected_deck": request.GET.get("presentation"),
             "handouts": handouts,
         },
     )
@@ -243,6 +251,11 @@ def create_outline_content(request, pk):
         pk=pk, document_type=Document.DocumentType.OUTLINE,
     )
     require_active_course(document.course)
+    return generate_outline_response(request, document)
+
+
+def generate_outline_response(request, document):
+    pk = document.pk
     back = reverse("courses:course_outlines", args=[document.course_id])
     if retry_after("outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
         messages.error(request, "Daily outline generation limit reached. Please try again tomorrow.")
@@ -273,8 +286,8 @@ def create_outline_content(request, pk):
         if not (lectures or topics):
             messages.info(request, "All identified lectures and topics already exist. No changes made.")
             return redirect(back)
-        messages.success(request, f"Ready for review: {lectures} new lecture{'s' if lectures != 1 else ''} "
-                                  f"and {topics} new topic{'s' if topics != 1 else ''}.")
+        messages.success(request, f"OpenAI notes ready for review. {lectures} lecture{'s' if lectures != 1 else ''} "
+                                  f"and {topics} topic{'s' if topics != 1 else ''} pending approval.")
     return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
 
 
@@ -490,6 +503,13 @@ def lecture_location(course, lecture):
     earlier = course.lectures.filter(number__lt=lecture.number).count()
     page = earlier // LECTURES_PER_PAGE + 1
     return f"{url}?page={page}#lecture-{lecture.pk}" if page > 1 else url
+
+
+def presentation_location(presentation):
+    lecture = presentation.lecture
+    url = lecture_location(lecture.course, lecture).split("#")[0]
+    separator = "&" if "?" in url else "?"
+    return f"{url}{separator}presentation={presentation.pk}#presentation-{presentation.pk}"
 
 
 @login_required
@@ -758,17 +778,23 @@ def topic_edit(
 @login_required
 @require_POST
 def course_delete(request, course_id):
-
-    course = get_managed_course(
-        request.user,
-        course_id,
-    )
-
-    course_code = course.code
-
     try:
         with transaction.atomic():
+            course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
+            course_code = course.code
+            document_files = list(
+                course.documents.select_for_update().order_by("pk").values_list("file", flat=True)
+            )
+            # Revisions protect segments, and documents protect the course.
+            # Scope ownership through the source document before cascading.
+            MappingRevision.objects.filter(
+                segment__page__document__course=course,
+            ).delete()
+            course.documents.all().delete()
             course.delete()
+
+            storage = Document._meta.get_field("file").storage
+            transaction.on_commit(lambda: remove_private_files(storage, document_files, request))
 
         messages.success(
             request,

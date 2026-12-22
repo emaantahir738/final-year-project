@@ -90,11 +90,20 @@
                     </p>
                 {% endif %}
                 {% if job.lecture_ids or job.topic_ids %}
-                    <p>Check the generated explanations and examples before approving these additions.</p>
+                    {% if job.local_draft %}
+                        <p>This draft contains lecture titles and study prompts. Generate OpenAI notes before approval to replace the prompts with explanations and examples.</p>
+                        <form method="post" action="{% url 'courses:create_outline_content' handout.pk %}" data-generate-outline class="mb-3">
+                            {% csrf_token %}
+                            <p class="small text-secondary">Sends the course title and outline text to OpenAI and may incur API charges.</p>
+                            <button type="submit" class="btn btn-primary">Create Content from Outline</button>
+                        </form>
+                    {% else %}
+                        <p>Check the generated explanations and examples before approving these additions.</p>
+                    {% endif %}
                     <ul>
                     {% for lecture in job.parents %}
                         <li>
-                            <a href="{{ lecture.page_link }}#lecture-{{ lecture.pk }}">{{ lecture.title }}</a>
+                            <a href="{{ lecture.page_link }}#lecture-{{ lecture.pk }}">Lecture {{ lecture.number }} &ndash; {{ lecture.title }}</a>
                             {% if lecture.pk in job.lecture_ids %}(new lecture){% else %}(existing lecture){% endif %}
                             {% if handout.document_type == "outline" and lecture.pk in job.lecture_ids %}
                                 <div class="mb-2">{{ lecture.description|linebreaksbr }}</div>
@@ -157,8 +166,7 @@
 
         <div class="card-header">
 
-            <div class="d-flex justify-content-between
-                        align-items-center">
+            <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
 
                 <div>
 
@@ -194,7 +202,9 @@
 
                 {% if course.is_active %}
 
-                <div>
+                <div class="d-flex flex-wrap gap-1">
+                    <a href="{% url 'courses:pptx_upload' %}?course={{ course.pk }}&amp;lecture_number={{ lecture.number }}"
+                       class="btn btn-sm btn-outline-primary">Add slides</a>
 
                     <a href="{% url 'courses:lecture_edit' course.id lecture.id %}"
                        class="btn btn-sm btn-outline-primary">
@@ -240,6 +250,26 @@
             <p>{{ lecture.description }}</p>
 
             {% endif %}
+
+            {% for deck in lecture.slide_decks %}
+                <details id="presentation-{{ deck.pk }}" class="border rounded p-3 mb-3"
+                         {% if selected_deck == deck.pk|stringformat:"s" %}open{% endif %}>
+                    <summary class="fw-bold text-break">
+                        {{ deck.document.original_filename }} &middot; {{ deck.total_slides }} slide{{ deck.total_slides|pluralize }}
+                        <span class="badge bg-secondary">{{ deck.document.get_status_display }}</span>
+                    </summary>
+                    <div class="d-flex flex-wrap align-items-center gap-3 my-2">
+                        <a href="{% url 'courses:document_detail' deck.document_id %}">View presentation</a>
+                        <a href="{% url 'courses:document_download' deck.document_id %}">Download PowerPoint</a>
+                    </div>
+                    {% for slide in deck.slides.all %}
+                        <section class="border-top pt-2 mt-2">
+                            <h6>Slide {{ slide.slide_number }}</h6>
+                            <div class="text-break">{{ slide.extracted_text|default:"No readable text on this slide."|linebreaksbr }}</div>
+                        </section>
+                    {% endfor %}
+                </details>
+            {% endfor %}
 
             <h6>Topics</h6>
 

@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 from django import forms
 from apps.ingestion.services.pptx_validator import validate_pptx
 
@@ -180,11 +183,13 @@ class PowerPointUploadForm(forms.Form):
 
     lecture_number = forms.IntegerField(
         label="Lecture Number",
+        required=False,
         min_value=1,
+        max_value=2147483647,
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control",
-                "placeholder": "Enter lecture number"
+                "placeholder": "e.g. 5"
             }
         )
     )
@@ -194,7 +199,7 @@ class PowerPointUploadForm(forms.Form):
         widget=forms.ClearableFileInput(
             attrs={
                 "class": "form-control",
-                "accept": ".pptx"
+                "accept": ".ppt,.pptx"
             }
         )
     )
@@ -228,6 +233,7 @@ class PowerPointUploadForm(forms.Form):
         if courses is not None:
 
             self.fields["course"].queryset = courses
+
     def clean_presentation(self):
 
         file = self.cleaned_data["presentation"]
@@ -247,9 +253,23 @@ class PowerPointUploadForm(forms.Form):
 
         course = cleaned_data.get("course")
 
-        lecture_number = cleaned_data.get(
-            "lecture_number"
-        )
+        lecture_number = cleaned_data.get("lecture_number")
+        presentation = cleaned_data.get("presentation")
+        if presentation and "lecture_number" not in self.errors:
+            numbers = {
+                int(value) for value in re.findall(
+                    r"(?<![a-z])lec(?:ture)?[\s._#-]*([0-9]{1,9})(?![0-9])",
+                    Path(presentation.name).stem, re.IGNORECASE,
+                )
+            }
+            if not lecture_number:
+                if len(numbers) != 1 or 0 in numbers:
+                    self.add_error("lecture_number", "Enter the lecture number for this presentation.")
+                    return cleaned_data
+                lecture_number = cleaned_data["lecture_number"] = numbers.pop()
+            elif len(numbers) == 1 and lecture_number not in numbers:
+                self.add_error("lecture_number", "The file name indicates a different lecture. Check the number or rename the file.")
+                return cleaned_data
 
         confirm_create = cleaned_data.get(
             "confirm_create_lecture"
