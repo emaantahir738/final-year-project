@@ -61,9 +61,25 @@ class OutlineImportTests(AccountTestCase):
     def course_url(self):
         return reverse("courses:course_outlines", args=[self.course.pk])
 
+    def test_english_checks_cover_nested_titles_and_notes_but_allow_source_anchors(self):
+        self.data["lectures"][0]["start_anchor"] = "উদাহরণ"
+        self.data["lectures"][0]["topics"][0]["subtopics"][0]["title"] = "उदाहरण"
+        with self.assertRaisesMessage(ValidationError, "Non-English"):
+            self.submit()
+        self.data["lectures"][0]["topics"][0]["subtopics"][0]["title"] = "Indexes"
+        self.data["supplementary_content"][0]["content"] = "একটি উদাহরণ"
+        with self.assertRaisesMessage(ValidationError, "Non-English"):
+            self.submit()
+        self.assertFalse(OutlineVersion.objects.exists())
+        self.data["supplementary_content"] = []
+        self.assertEqual(self.submit().version, 1)
+
     def test_course_and_material_shortcuts(self):
-        for url in (reverse("courses:course_list"), reverse("courses:course_detail", args=[self.course.pk]),
-                    reverse("courses:document_list"), self.url("document_detail")):
+        for name in ("courses:course_list", "courses:document_list"):
+            page = self.client.get(reverse(name))
+            self.assertContains(page, "Actions")
+            self.assertNotContains(page, self.course_url())
+        for url in (reverse("courses:course_detail", args=[self.course.pk]), self.url("document_detail")):
             self.assertContains(self.client.get(url), self.course_url())
         page = self.client.get(self.course_url())
         self.assertContains(page, 'accept=".pdf,application/pdf"')

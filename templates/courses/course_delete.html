@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Delete course{% endblock %}
+{% block content %}
+<section class="panel mx-auto">
+    <h1>Delete course?</h1>
+    <p>Are you sure you want to permanently delete <strong>{{ course.code }} &middot; {{ course.title }}</strong>?</p>
+    <p>This removes {{ lecture_count }} lecture{{ lecture_count|pluralize }}, all topics and
+        {{ material_count }} course material{{ material_count|pluralize }}, including archived files,
+        presentations, outlines and review history. Any queued or running jobs will stop.</p>
+    <p>Students will be unenrolled. Their accounts will remain intact.</p>
+    <p><strong>This action cannot be undone.</strong></p>
+    <form method="post" class="actions">
+        {% csrf_token %}
+        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+        <button type="submit" class="btn btn-danger" name="confirm" value="delete">Yes, delete course</button>
+    </form>
+</section>
+{% endblock %}

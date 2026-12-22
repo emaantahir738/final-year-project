@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 
 from apps.accounts.models import UserProfile
 from .storage import private_document_storage
+from .validators import validate_english
 
 
 # ============================================================
@@ -132,9 +133,9 @@ class Lecture(models.Model):
         validators=[MinValueValidator(1)],
     )
 
-    title = models.CharField(max_length=255)
+    title = models.CharField(max_length=255, validators=[validate_english])
 
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, validators=[validate_english])
 
     discovery_source = models.CharField(
         max_length=20,
@@ -142,6 +143,7 @@ class Lecture(models.Model):
         default=DiscoverySource.MANUAL,
     )
 
+    from_outline = models.BooleanField(default=False, db_default=False, editable=False)
     is_verified = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -196,7 +198,7 @@ class Topic(models.Model):
         related_name="topics",
     )
 
-    title = models.CharField(max_length=255)
+    title = models.CharField(max_length=255, validators=[validate_english])
 
     normalized_title = models.CharField(
         max_length=1024,
@@ -208,7 +210,7 @@ class Topic(models.Model):
         validators=[MinValueValidator(1)],
     )
 
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, validators=[validate_english])
 
     discovery_source = models.CharField(
         max_length=20,
@@ -510,3 +512,40 @@ class PresentationSlide(models.Model):
     def __str__(self):
 
         return f"Slide {self.slide_number}"
+
+
+MCQS_PER_LECTURE = 20
+
+
+class MCQ(models.Model):
+    class Source(models.TextChoices):
+        LECTURE = "lecture", "Lecture content"
+        PAST_PAPER = "past_paper", "Past exam style"
+
+    lecture = models.ForeignKey(Lecture, on_delete=models.CASCADE, related_name="mcqs")
+    slot = models.PositiveSmallIntegerField()
+    source = models.CharField(max_length=12, choices=Source.choices)
+    past_paper = models.ForeignKey(Document, null=True, blank=True, on_delete=models.SET_NULL)
+    question = models.TextField()
+    fingerprint = models.CharField(max_length=64, editable=False)
+    option_a = models.TextField()
+    option_b = models.TextField()
+    option_c = models.TextField()
+    option_d = models.TextField()
+    correct_answer = models.CharField(max_length=1, choices=[(key, key) for key in "ABCD"])
+    explanation = models.TextField()
+    is_approved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["slot"]
+        constraints = [
+            models.CheckConstraint(condition=Q(slot__range=(1, MCQS_PER_LECTURE)), name="mcq_slot_range"),
+            models.UniqueConstraint(fields=["lecture", "slot"], name="mcq_lecture_slot"),
+            models.UniqueConstraint(fields=["lecture", "fingerprint"], name="mcq_lecture_question"),
+            models.CheckConstraint(condition=Q(correct_answer__in=list("ABCD")), name="mcq_valid_answer"),
+        ]
+
+    @property
+    def options(self):
+        return [(key, getattr(self, f"option_{key.lower()}")) for key in "ABCD"]

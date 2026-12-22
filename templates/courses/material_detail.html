@@ -24,6 +24,7 @@
             <h2 class="h5">Course outline</h2>
             <a href="{% url 'courses:course_outlines' document.course_id %}" class="btn btn-outline-primary">Course outline PDFs</a>
             {% include "courses/outline_generation.html" %}
+            {% include "courses/enrichment_form.html" %}
             {% if document.outlines.exists %}
                 <a class="mt-3" href="{% url 'courses:outlines' document.pk %}">View previous drafts</a>
             {% endif %}
@@ -42,6 +43,8 @@
             <details class="mb-3"><summary>SHA-256 checksum</summary><code class="text-break">{{ document.file_hash }}</code></details>
             {% if not document.course.is_active %}
                 <p class="mb-0">Restore this course before changing its materials.</p>
+            {% elif document.status == "processing" %}
+                <a class="btn btn-outline-danger" href="{% url 'courses:document_confirm_delete' document.pk %}">Stop processing and delete</a>
             {% elif document.status == "archived" %}
                 <form method="post" action="{% url 'courses:document_restore' document.pk %}">
                     {% csrf_token %}<button class="btn btn-outline-primary">Restore material</button>

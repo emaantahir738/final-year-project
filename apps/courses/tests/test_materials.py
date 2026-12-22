@@ -10,9 +10,9 @@ from django.test import Client, override_settings
 from django.urls import reverse
 
 from apps.accounts.tests.support import AccountTestCase, Role, make_account
-from apps.courses.models import Course, Document
+from apps.courses.models import Course, Document, LecturePresentation
 from apps.courses.storage import PrivateDocumentStorage
-from apps.ingestion.models import DocumentPage, MappingRevision, PageSegment, ProcessingJob
+from apps.ingestion.models import DocumentPage, MappingRevision, OutlineVersion, PageSegment, ProcessingJob
 
 
 def pdf_bytes(pages=1, encrypted=False):
@@ -129,16 +129,53 @@ class MaterialTests(AccountTestCase):
         self.assertRedirects(self.client.get(self.url("preview")),
                              reverse("accounts:login") + "?next=" + self.url("preview"))
 
-    def test_busy_or_inactive_material_is_read_only(self):
+    def test_busy_material_cannot_be_archived_or_deleted_without_confirmation(self):
         self.create_material()
         ProcessingJob.objects.create(document=self.document)
+        self.assertContains(self.client.get(self.url("confirm_delete")), "Stop processing and delete")
         self.client.post(self.url("archive"))
         self.document.refresh_from_db()
         self.assertEqual(self.document.status, Document.Status.UPLOADED)
+        self.client.post(self.url("delete"))
+        self.assertTrue(self.document.processing_jobs.exists())
         self.course.is_active = False
         self.course.save()
         self.assertEqual(self.client.post(self.url("archive")).status_code, 403)
+        self.assertEqual(self.client.post(self.url("delete"), {"confirm": "delete"}).status_code, 403)
         self.assertIn("course", self.upload().context["form"].errors)
+
+    def test_delete_pending_job_only_after_commit(self):
+        self.create_material()
+        job = ProcessingJob.objects.create(document=self.document)
+        path = Path(self.document.file.path)
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                self.client.post(self.url("delete"), {"confirm": "delete"})
+                transaction.set_rollback(True)
+        self.assertTrue(path.exists())
+        self.assertTrue(ProcessingJob.objects.filter(pk=job.pk, status="pending").exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url("delete"), {"confirm": "delete"})
+        self.assertRedirects(response, self.library)
+        self.assertFalse(path.exists())
+        self.assertFalse(ProcessingJob.objects.filter(pk=job.pk).exists())
+        self.assertFalse(Document.objects.filter(pk=self.document.pk).exists())
+
+    def test_unapproved_material_can_be_deleted_after_processing(self):
+        self.create_material()
+        self.document.status = Document.Status.NEEDS_REVIEW
+        self.document.save(update_fields=["status"])
+        job = ProcessingJob.objects.create(document=self.document, status=ProcessingJob.Status.SUCCEEDED)
+        path = Path(self.document.file.path)
+        self.assertContains(self.client.get(self.url("confirm_delete")), "Archive and continue")
+        response = self.client.post(self.url("archive"), {"continue": "delete"}, follow=True)
+        self.assertContains(response, "Delete permanently")
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url("delete"), {"confirm": "delete"})
+        self.assertRedirects(response, self.library)
+        self.assertFalse(Document.objects.filter(pk=self.document.pk).exists())
+        self.assertFalse(ProcessingJob.objects.filter(pk=job.pk).exists())
+        self.assertFalse(path.exists())
 
     def test_list_delete_button_stages_archival_before_confirmation(self):
         self.create_material()
@@ -191,6 +228,80 @@ class MaterialTests(AccountTestCase):
         response = self.client.post(self.url("delete"), {"confirm": "delete"}, follow=True)
         self.assertContains(response, "protected references")
         self.assertTrue(Path(self.document.file.path).exists())
+
+    def test_course_delete_requires_owner_confirmation_and_csrf(self):
+        self.create_material()
+        url = reverse("courses:course_delete", args=[self.course.pk])
+        page = self.client.get(url)
+        self.assertContains(page, "Yes, delete course")
+        self.assertContains(page, self.course.code)
+        self.assertContains(page, "1 course material")
+        self.assertContains(page, reverse("courses:course_list"))
+        self.assertContains(self.client.post(url), "Yes, delete course")
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.teacher)
+        self.assertEqual(csrf.post(url, {"confirm": "delete"}).status_code, 403)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.post(url, {"confirm": "delete"}).status_code, 404)
+        self.client.force_login(make_account("learner", Role.STUDENT))
+        self.assertEqual(self.client.post(url, {"confirm": "delete"}).status_code, 403)
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
+        self.assertTrue(Path(self.document.file.path).exists())
+
+    def test_confirmed_course_delete_removes_all_related_content_after_commit(self):
+        self.create_material()
+        student = make_account("learner", Role.STUDENT)
+        self.course.students.add(student)
+        lecture = self.course.lectures.create(number=1, title="Loops")
+        topic = lecture.topics.create(title="While")
+        page = DocumentPage.objects.create(document=self.document, physical_page_number=1)
+        segment = PageSegment.objects.create(page=page, sequence=1, content="Notes", lecture=lecture, topic=topic)
+        revision = MappingRevision.objects.create(segment=segment, change_reason="Reviewed")
+        outline = OutlineVersion.objects.create(document=self.document, version=1, payload={}, digest="a" * 64)
+        self.document.status = Document.Status.PROCESSING
+        self.document.save(update_fields=["status"])
+        job = self.document.processing_jobs.create(status="running", worker_token="active")
+        slides = self.course.documents.create(
+            uploaded_by=self.teacher, document_type="pptx", status="archived", file_hash="b" * 64,
+            original_filename="slides.pptx", file=SimpleUploadedFile("slides.pptx", b"slides"),
+            total_pages=1, file_size=6,
+        )
+        presentation = LecturePresentation.objects.create(document=slides, lecture=lecture, total_slides=1)
+        slide = presentation.slides.create(slide_number=1, extracted_text="Slide")
+        files = [Path(doc.file.path) for doc in (self.document, slides)]
+        self.course.is_active = False
+        self.course.save()
+        url = reverse("courses:course_delete", args=[self.course.pk])
+        with self.captureOnCommitCallbacks(execute=True):
+            with transaction.atomic():
+                self.client.post(url, {"confirm": "delete"})
+                transaction.set_rollback(True)
+        self.assertTrue(MappingRevision.objects.filter(pk=revision.pk).exists())
+        self.assertTrue(all(path.exists() for path in files))
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url, {"confirm": "delete"})
+            self.assertTrue(all(path.exists() for path in files))
+        self.assertRedirects(response, reverse("courses:course_list"))
+        self.assertFalse(any(path.exists() for path in files))
+        for obj in (self.course, self.document, lecture, topic, page, segment, revision, outline,
+                    job, slides, presentation, slide):
+            self.assertFalse(type(obj).objects.filter(pk=obj.pk).exists())
+        self.foreign.refresh_from_db()
+        self.teacher.refresh_from_db()
+        student.refresh_from_db()
+        self.assertFalse(student.enrolled_courses.exists())
+
+    def test_course_delete_preserves_another_courses_shared_file(self):
+        self.create_material()
+        other = self.foreign.documents.create(
+            uploaded_by=self.other, file=self.document.file.name, file_hash=self.document.file_hash,
+            original_filename="shared.pdf", total_pages=1, file_size=len(self.pdf),
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("courses:course_delete", args=[self.course.pk]), {"confirm": "delete"})
+        other.refresh_from_db()
+        self.assertTrue(Path(other.file.path).exists())
+        self.assertFalse(Course.objects.filter(pk=self.course.pk).exists())
 
     def test_library_filtering_and_pagination(self):
         self.create_material()

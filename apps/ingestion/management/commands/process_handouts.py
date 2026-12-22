@@ -12,7 +12,7 @@ from django.utils import timezone
 from apps.courses.models import Document
 from apps.ingestion.models import ProcessingJob
 from apps.ingestion.services.handouts import (
-    GENERATION_VERSIONS, UnreadableHandout, fail, process_pdf_job,
+    GENERATION_VERSIONS, JobCancelled, UnreadableHandout, fail, process_pdf_job,
 )
 
 logger = logging.getLogger(__name__)
@@ -69,6 +69,8 @@ class Command(BaseCommand):
             if job:
                 try:
                     process_pdf_job(job)
+                except JobCancelled:
+                    logger.info("Handout job %s cancelled", job.pk)
                 except UnreadableHandout as error:
                     fail(job, error.messages[0])
                 except Exception as error:

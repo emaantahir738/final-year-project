@@ -1,8 +1,10 @@
 {% extends 'base.html' %}
 {% block title %}My profile{% endblock %}
+{% block back %}{% if user.profile or user.is_superuser %}{% include 'includes/back_link.html' with route='accounts:dashboard' label='Back to dashboard' only %}{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block content %}
 <section class="panel">
   <h1>My profile</h1>
+  {% if not user.profile and not user.is_superuser %}<p>{% include 'includes/greeting.html' %}</p>{% endif %}
   <dl class="details">
     <dt>Username</dt><dd>{{ user.username }}</dd>
     <dt>First name</dt><dd>{{ user.first_name|default:'Not provided' }}</dd>

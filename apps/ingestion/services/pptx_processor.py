@@ -3,6 +3,7 @@ import logging
 from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
+from .lecture_matching import LectureMatcher
 
 from apps.courses.models import (
     Course,
@@ -63,14 +64,22 @@ def save_pptx_presentation(
 
             # Check whether lecture exists
 
-            lecture = Lecture.objects.filter(
-                course=course,
-                number=lecture_number
-            ).first()
+            if lecture_number is None:
+                lectures = list(course.lectures.prefetch_related("topics"))
+                if not lectures:
+                    raise ValidationError("Enter a lecture number to create the first lecture.")
+                slides = validation_result["slides"]
+                lecture, _ = LectureMatcher(lectures).match(
+                    slides[0]["text"][:255], " ".join(s["text"] for s in slides),
+                )
+            else:
+                lecture = course.lectures.filter(number=lecture_number).first()
 
             # Create missing lecture
 
             if lecture is None:
+                if course.lectures.exists():
+                    raise ValidationError("Select an existing lecture number from this course.")
 
                 if not confirm_create_lecture:
 

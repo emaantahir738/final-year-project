@@ -13,6 +13,13 @@ from .management.commands.runserver import LocalHTTPSServer, local_context
 
 
 class DevelopmentHTTPSTests(SimpleTestCase):
+    def test_second_server_cannot_share_the_same_address(self):
+        home = Path(self.enterContext(TemporaryDirectory()))
+        with patch.object(Path, "home", return_value=home):
+            with LocalHTTPSServer(("127.0.0.1", 0), WSGIRequestHandler) as server:
+                with self.assertRaises(OSError):
+                    self.enterContext(LocalHTTPSServer(server.server_address, WSGIRequestHandler))
+
     def test_runserver_reuses_certificate_and_reports_https(self):
         self.assertEqual(get_commands()["runserver"], "config.devserver")
         home = Path(self.enterContext(TemporaryDirectory()))

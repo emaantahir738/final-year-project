@@ -8,7 +8,7 @@
             {% if document.error_message %}<p class="text-danger">{{ document.error_message }}</p>{% endif %}
             <form method="post" action="{% url 'courses:create_outline_content' document.pk %}" data-generate-outline>
                 {% csrf_token %}
-                <p class="small text-secondary mb-2">Adds only missing lectures and topics for your review. Reuses a matching saved draft when available. Otherwise, sends outline text to OpenAI and may incur charges.</p>
+                <p class="small text-secondary mb-2">Builds the full lecture list from this outline and matches existing content for review. Uses a saved draft when available or sends outline text to OpenAI, which may incur charges.</p>
                 <button type="submit" class="btn btn-primary">Create Content from Outline</button>
             </form>
         {% endif %}

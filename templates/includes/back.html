@@ -1,11 +1,17 @@
 {% with page=request.resolver_match.url_name %}
-  {% if page and page != 'home' and page != 'course_detail' %}
+  {% if page != 'home' %}
     {% url 'home' as destination %}
-    {% if page == 'profile_edit' or page == 'password_change' %}
-      {% url 'accounts:profile' as destination %}
-    {% elif page == 'course_list' or page == 'profile' and user.profile %}
+    {% if page == 'mcqs' %}
       {% url 'accounts:dashboard' as destination %}
+    {% elif page == 'course_mcqs' %}
+      {% url 'courses:mcqs' as destination %}
+    {% elif page == 'lecture_mcqs' and course %}
+      {% url 'courses:course_mcqs' course.pk as destination %}
+    {% elif page == 'pptx_upload' or page == 'document_detail' %}
+      {% url 'courses:document_list' as destination %}
+    {% elif page == 'document_upload' and course %}
+      {% url 'courses:course_detail' course.pk as destination %}
     {% endif %}
-    <a class="back-link" href="{{ cancel_url|default:destination }}">&larr; Back</a>
+    {% include 'includes/back_link.html' with destination=cancel_url|default:destination only %}
   {% endif %}
 {% endwith %}

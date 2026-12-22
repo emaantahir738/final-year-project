@@ -1,0 +1,18 @@
+{% if can_enrich %}
+    <form class="my-3" method="post" action="{% url 'courses:enrich_lectures' document.pk %}">
+        {% csrf_token %}
+        {% if presentation %}
+            <h2 class="h4">Merge slides into Lecture {{ presentation.lecture.number }}</h2>
+            <p>Send the slides, current notes and topics to OpenAI for one structured English lecture.
+                Review the draft before replacing your notes. API charges may apply.</p>
+            <button class="btn btn-primary" name="merge" value="yes">Merge into lecture</button>
+            <details class="mt-3">
+                <summary>Suggest additions across multiple lectures instead</summary>
+        {% endif %}
+        <p class="small text-secondary">Send extracted text and lecture and topic titles to OpenAI. {% if presentation %}Lecture {{ presentation.lecture.number }} is the primary match. Slides may also match other existing lectures. {% endif %}Review suggested additions before saving.</p>
+        <button class="btn btn-primary">Improve existing lectures</button>
+        {% if presentation %}</details>{% endif %}
+    </form>
+{% elif document.processing_version == "enrichment-v1" and document.status == "needs_review" and document.course.is_active %}
+    <a class="btn btn-warning my-3" href="{% url 'courses:course_detail' document.course_id %}#review-{{ document.pk }}">Review improvements</a>
+{% endif %}

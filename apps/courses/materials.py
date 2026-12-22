@@ -1,4 +1,4 @@
-"""Teacher-only library. Uploading here never starts AI processing."""
+"""Teacher-only library. Only an explicit generation request starts AI processing."""
 import logging
 from django.shortcuts import render
 from .forms import PowerPointUploadForm
@@ -19,6 +19,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from apps.accounts.limits import retry_after
+from apps.ingestion.models import ProcessingJob
 from apps.ingestion.services.validator import validate_pdf
 from .models import Course, Document
 from .permissions import managed_courses, require_active_course
@@ -58,6 +59,18 @@ class UploadForm(forms.Form):
 
 def library(user):
     return Document.objects.filter(course__in=managed_courses(user))
+
+
+def locked_document(user, pk):
+    document = get_object_or_404(library(user).select_related("course").select_for_update(), pk=pk)
+    require_active_course(document.course)
+    return document
+
+
+def busy(document):
+    return document.status == Document.Status.PROCESSING or document.processing_jobs.filter(
+        status__in=(ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING),
+    ).exists()
 
 
 @login_required
@@ -181,6 +194,12 @@ def detail(request, pk):
 
     )
 
+    can_enrich = (
+        document.course.is_active and document.document_type != Document.DocumentType.OUTLINE
+        and (document.status in (Document.Status.UPLOADED, Document.Status.FAILED)
+             or (document.status == Document.Status.NEEDS_REVIEW and document.processing_version == "pptx-v1"))
+        and document.course.lectures.exists()
+    )
     if document.document_type == Document.DocumentType.PPTX:
 
         presentation = get_object_or_404(
@@ -201,7 +220,8 @@ def detail(request, pk):
 
             {
                 "document": document,
-                "presentation": presentation
+                "presentation": presentation,
+                "can_enrich": can_enrich,
             }
 
         )
@@ -214,6 +234,7 @@ def detail(request, pk):
 
         {
             "document": document,
+            "can_enrich": can_enrich,
             "cancel_url": reverse(
                 "courses:document_list"
             )
@@ -319,15 +340,18 @@ def delete(request, pk):
     try:
         with transaction.atomic():
             document = locked_document(request.user, pk)
-            if document.status != Document.Status.ARCHIVED or busy(document):
-                messages.error(request, "Only archived materials without active jobs can be deleted.")
+            active = busy(document)
+            if not active and document.status != Document.Status.ARCHIVED:
+                messages.error(request, "Processing has finished. Archive this material before deleting it.")
             elif request.POST.get("confirm") != "delete":
                 messages.error(request, "Confirm permanent deletion first.")
             else:
                 storage, name = document.file.storage, document.file.name
+                # The job rows cascade with the document. Their absence after commit
+                # cancels workers, while a protected or rolled-back delete leaves them active.
                 document.delete()
                 transaction.on_commit(lambda: remove_private_file(storage, name, request))
-                messages.success(request, "Material deleted.")
+                messages.success(request, "Processing cancelled and material deleted." if active else "Material deleted.")
                 return redirect("courses:document_list")
     except ProtectedError:
         messages.error(request, "This material has protected references and cannot be deleted.")
@@ -399,6 +423,9 @@ def pptx_upload(request):
                 )
 
             else:
+                if request.POST.get("merge") == "yes":
+                    from .views import generate_material
+                    return generate_material(request, presentation.document_id, enrich=True)
 
                 messages.success(
                     request,
@@ -420,7 +447,8 @@ def pptx_upload(request):
 
                 "course": request.GET.get(
                     "course", ""
-                )
+                ),
+                "lecture_number": request.GET.get("lecture_number", ""),
 
             }
 

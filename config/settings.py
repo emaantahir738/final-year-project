@@ -27,6 +27,7 @@ PDF_MAX_PAGES = positive_int("PDF_MAX_PAGES", 600)
 PDF_MAX_CHARS = positive_int("PDF_MAX_CHARS", 300000)
 AI_MAX_BATCHES = positive_int("AI_MAX_BATCHES", 10)
 HANDOUTS_PER_DAY = positive_int("HANDOUTS_PER_DAY", 10)
+MCQ_REQUESTS_PER_DAY = positive_int("MCQ_REQUESTS_PER_DAY", 60)
 HANDOUT_QUEUE = os.getenv("HANDOUT_QUEUE", "false").lower() == "true"
 LOGIN_ATTEMPTS = positive_int("LOGIN_ATTEMPTS", 20)
 REGISTRATION_ATTEMPTS = positive_int("REGISTRATION_ATTEMPTS", 10)

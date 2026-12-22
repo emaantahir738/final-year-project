@@ -1,0 +1,11 @@
+<div class="lecture-notes">
+    {% for block in blocks %}
+        {% if block.heading %}
+            <h4 class="h5 fw-bold">{{ block.heading }}</h4>
+        {% elif block.bullets %}
+            <ul>{% for item in block.bullets %}<li>{{ item }}</li>{% endfor %}</ul>
+        {% else %}
+            <p>{{ block.text }}</p>
+        {% endif %}
+    {% endfor %}
+</div>

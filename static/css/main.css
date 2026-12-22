@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  src: url('../vendor/plus-jakarta-sans/latin-wght.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+
 :root { --ink: #0F172A; --accent: #2563EB; --line: #dbe2ef; --paper: #F8FAFC; --primary: #7C3AED; }
 body {
   min-height: 100vh; display: flex; flex-direction: column; color: var(--ink);
@@ -8,7 +15,7 @@ main { flex: 1; }
 a { color: var(--accent); text-underline-offset: .2em; }
 :focus-visible { outline: 3px solid #ab631b; outline-offset: 3px; }
 .site-header { background: white; border-bottom: 1px solid var(--line); }
-.brand { color: var(--ink); font-size: 1.15rem; font-weight: 800; text-decoration: none; }
+.brand { display: flex; align-items: center; color: var(--ink); font-size: 1.15rem; font-weight: 800; text-decoration: none; }
 .brand i, .modules i { color: var(--primary); font-size: 1.5rem; margin-right: .4rem; }
 footer { background: var(--ink); color: white; }
 .back-link { display: inline-block; margin-bottom: 1.25rem; font-weight: 700; text-decoration: none; }
@@ -20,9 +27,9 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 .intro {
   padding: clamp(1.5rem, 5vw, 4rem); color: white;
   background: linear-gradient(105deg, #172f85 5%, #5221a6ed 48%, #0f172a33),
-              url('https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1800&q=85') center / cover, var(--ink);
+              url('../images/library-hall.jpg') center / cover, var(--ink);
 }
-.intro h1 { font-size: 3.5rem; max-width: 19ch; }
+.intro h1 { font-size: clamp(2rem, 5vw, 3.5rem); max-width: 19ch; }
 .intro a:not(.btn) { color: white; font-weight: 700; }
 .intro .role { color: white; border-left: 4px solid #EC4899; padding-left: .75rem; }
 .panel, .modules li, .card, .intro { border-radius: .5rem; box-shadow: 0 8px 24px #162b6012; }
@@ -31,7 +38,7 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 .course-list :is(th, td):nth-last-child(n+3) { padding-inline-end: clamp(1.5rem, 3vw, 2.5rem); }
 .course-list :is(th, td):nth-last-child(2) { padding-inline-end: .25rem; }
 @media (min-width: 1400px) {
-  .course-management.container { max-width: 76rem; }
+  .course-management { max-width: 76rem; margin-inline: auto; }
   .course-list .course-actions-heading { width: 1%; }
 }
 .course-list thead th { padding-block: 1rem; white-space: nowrap; }
@@ -52,9 +59,10 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 }
 @keyframes enter { from { opacity: 0; transform: translateY(5px); } }
 @media (max-width: 48rem) {
-  .intro h1 { font-size: 2rem; }
+  .intro h1 { font-size: clamp(1.65rem, 8vw, 2rem); }
   .intro { background-color: #31197f; background-blend-mode: normal, soft-light; }
   main.container.py-5 { padding-block: 1.5rem !important; }
+  .brand { font-size: 1rem; }
   nav { font-size: .9rem; }
   main .d-flex { flex-wrap: wrap; gap: .75rem; }
   main .d-flex > * { min-width: 0; overflow-wrap: anywhere; }
@@ -70,6 +78,22 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 .details dd { margin: 0; overflow-wrap: anywhere; }
 .role { color: var(--accent); font-weight: 700; }
 .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,16rem), 1fr)); list-style: none; gap: 1rem; margin: 1.5rem 0 0; padding: 0; }
-.modules li { border: 1px solid var(--line); padding: 1.3rem; background: white; }
-.modules span { display: block; font-size: .9rem; color: #485b61; }
+.modules li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: .35rem;
+  border: 1px solid var(--line);
+  padding: 1.3rem;
+  background: white;
+}
+.modules i { grid-row: span 2; line-height: 1; }
+.modules span { align-self: end; font-size: .9rem; color: #485b61; }
+.lecture-heading { flex: 1 1 18rem; min-width: 0; }
+.lecture-notes { max-width: 80ch; line-height: 1.75; overflow-wrap: anywhere; }
+.lecture-notes h4 { margin-block: 1.5rem .6rem; color: #48228d; }
+.lecture-notes p { white-space: pre-wrap; }
+.lecture-notes li::marker { color: var(--primary); }
+.lecture-notes li + li { margin-top: .45rem; }
 @media(max-width: 36rem) { .details { display: block; } .details dd { margin-bottom: .75rem; } }

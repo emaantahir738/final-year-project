@@ -1,29 +1,28 @@
 <section class="intro">
   <p class="role">{{ user.profile.get_role_display }} Dashboard</p>
-  <h1>Welcome{% if user.get_full_name %}, {{ user.get_full_name }}{% endif %}</h1>
-  <div class="actions"><a href="{% url 'accounts:profile' %}">My Profile</a>
-    <a href="{% url 'accounts:password_change' %}">Change password</a></div>
+  <h1>{% include 'includes/greeting.html' %}</h1>
+  <div class="actions">
+    <a href="{% url 'accounts:profile' %}">My Profile</a>
+    <a href="{% url 'accounts:password_change' %}">Change password</a>
+  </div>
 </section>
 
 <ul class="modules">
   {% for module in modules %}
     <li>
-      <i class="bi {% if module == 'Course Management' %}bi-journal-bookmark-fill{% elif module == 'Course Material Management' %}bi-folder2-open{% else %}bi-clock{% endif %}" aria-hidden="true"></i>
-      {% if module == "Course Management" %}
-        <strong>
-          <a href="{{ course_management_url }}">
-            {{ module }}
-          </a>
-        </strong>
-        <span>Open</span>
-      {% elif module == "Course Material Management" %}
-        <strong><a href="{% url 'courses:document_list' %}">{{ module }}</a></strong>
-        <span>Open</span>
+      {% if module == 'Course Management' %}
+        {% include 'includes/module_link.html' with destination=course_management_url icon='bi-journal-bookmark-fill' %}
+      {% elif module == 'Course Material Management' %}
+        {% url 'courses:document_list' as materials_url %}
+        {% include 'includes/module_link.html' with destination=materials_url icon='bi-folder2-open' %}
+      {% elif module == 'MCQ Generation' or module == 'MCQ Review and Approval' %}
+        {% url 'courses:mcqs' as mcqs_url %}
+        {% include 'includes/module_link.html' with destination=mcqs_url icon='bi-list-check' %}
       {% else %}
+        <i class="bi bi-clock" aria-hidden="true"></i>
         <strong>{{ module }}</strong>
         <span>Coming Soon</span>
       {% endif %}
     </li>
   {% endfor %}
 </ul>
-

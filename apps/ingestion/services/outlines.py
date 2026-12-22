@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError as SchemaErro
 from apps.courses.models import Document
 from apps.courses.permissions import require_active_course, managed_courses
 from apps.ingestion.models import OutlineVersion
+from .english import require_english
 from .extractor import EXTRACTION_VERSION, extract_page
 from .validator import calculate_file_hash
 
@@ -89,7 +90,9 @@ unnumbered pages. Use inclusive physical ranges, never printed page numbers.
 If the file or page count is wrong or you cannot inspect the whole PDF, stop and
 report the limitation instead of claiming a complete outline.
 
-List all lectures, topics and subtopics in reading order and in the source language.
+List all lectures, topics and subtopics in reading order. Write all titles, notes,
+gap descriptions and supplementary content strictly in English. Preserve the
+original language only in exact source anchors used to locate PDF text.
 Use increasing positive lecture numbers and increasing topic numbers within each
 lecture. Each lecture needs at least one topic. Use [] for absent subtopics.
 Respect actual headings. Mark inferred titles as implicit. Do not invent headings
@@ -157,6 +160,8 @@ def check_structure(outline, document):
             elif isinstance(section, Topic):
                 index = section.topic_number
             label = f"{path} {index}"
+            # Exact PDF anchors can be in the original language.
+            require_english(section.title)
             if not first <= section.start_page <= section.end_page <= last:
                 raise ValidationError(f"{label} has an invalid range. Expected pages within {first} to {last}.")
             if previous and section.start_page < previous.end_page:
@@ -176,6 +181,8 @@ def check_structure(outline, document):
             previous = section
 
     walk(outline.lectures, 1, pages, "Lecture")
+    require_english([gap.issue for gap in outline.identified_gaps])
+    require_english([item.content for item in outline.supplementary_content])
     for lecture in outline.lectures:
         topics.update((lecture.lecture_number, topic.topic_number) for topic in lecture.topics)
     for item in outline.supplementary_content:

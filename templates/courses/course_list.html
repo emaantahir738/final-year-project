@@ -1,14 +1,16 @@
 {% extends "base.html" %}
+{% block title %}Course Management{% endblock %}
+{% block back %}{% include 'includes/back_link.html' with route='accounts:dashboard' label='Back to dashboard' only %}{% endblock %}
 
 {% block content %}
 
-<div class="container course-management py-4">
+<div class="catalogue course-management">
 
     <div class="d-flex justify-content-between
                 align-items-center mb-4">
 
         <div>
-            <h2>Course Management</h2>
+            <h1>Course Management</h1>
             <p class="text-muted">
                 Manage courses, lectures and topics.
             </p>
@@ -77,8 +79,6 @@
                                        class="btn btn-outline-primary">
                                         View
                                     </a>
-                                    <a href="{% url 'courses:course_outlines' course.pk %}" class="btn btn-outline-primary">Outline</a>
-
                                     {% if course.is_active %}
 
                                     <a href="{% url 'courses:course_edit' course.id %}"
@@ -119,13 +119,7 @@
                                     </form>
 
                                     {% endif %}
-                                    <form method="post" action="{% url 'courses:course_delete' course.id %}">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn btn-danger"
-                                                data-confirm="Permanently delete this course and all its lectures and topics? This action cannot be undone.">
-                                            Delete
-                                        </button>
-                                    </form>
+                                    <a class="btn btn-danger" href="{% url 'courses:course_delete' course.id %}">Delete</a>
                                 </div>
                             </td>
                             <td class="text-center">{{ course.enrollment_count }}</td>

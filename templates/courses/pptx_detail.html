@@ -15,6 +15,9 @@
     <p>Total Slides: {{ presentation.total_slides }}</p>
 
     <p>Status: {{ document.get_status_display }}</p>
+    {% if document.status == "processing" and document.course.is_active %}
+        <a class="btn btn-outline-danger" href="{% url 'courses:document_confirm_delete' document.pk %}">Stop processing and delete</a>
+    {% endif %}
 
 </header>
 
@@ -27,16 +30,11 @@
 
     </a>
 
-    <a class="btn btn-secondary"
-       href="{% url 'courses:document_list' %}">
-
-        Back to Course Materials
-
-    </a>
-
 </div>
 
-<h2>Extracted Slide Content</h2>
+{% include "courses/enrichment_form.html" %}
+<details>
+<summary class="h5">Original slide text</summary>
 
 {% for slide in presentation.slides.all %}
 
@@ -53,5 +51,6 @@
     <p>No slide content available.</p>
 
 {% endfor %}
+</details>
 
 {% endblock %}

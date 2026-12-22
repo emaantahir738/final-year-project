@@ -180,11 +180,12 @@ class PowerPointUploadForm(forms.Form):
 
     lecture_number = forms.IntegerField(
         label="Lecture Number",
+        required=False,
         min_value=1,
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control",
-                "placeholder": "Enter lecture number"
+                "placeholder": "Leave blank for automatic matching"
             }
         )
     )
@@ -259,6 +260,9 @@ class PowerPointUploadForm(forms.Form):
             "lecture_title"
         )
 
+        if course and lecture_number is None and not course.lectures.exists():
+            self.add_error("lecture_number", "Enter a lecture number to create the first lecture.")
+
         if course and lecture_number:
 
             self.lecture_exists = Lecture.objects.filter(
@@ -267,6 +271,9 @@ class PowerPointUploadForm(forms.Form):
             ).exists()
 
             if not self.lecture_exists:
+                if course.lectures.exists():
+                    self.add_error("lecture_number", "Select an existing lecture number from this course.")
+                    return cleaned_data
 
                 if not confirm_create:
 

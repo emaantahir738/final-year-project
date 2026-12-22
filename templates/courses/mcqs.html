@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Lecture MCQs{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap gap-2 mb-3">
+  {% if lecture %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'courses:course_mcqs' course.pk %}">All lectures</a>{% endif %}
+  {% if course %}
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'courses:course_detail' course.pk %}">{{ course.code }}</a>
+    <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:material_upload' %}?course={{ course.pk }}&amp;type=past_paper">Upload past paper</a>
+  {% endif %}
+</div>
+<h1 class="h3">MCQ Generation and Review</h1>
+{% if lecture %}
+  <h2 class="h5">{{ lecture }}</h2>
+  <div class="card shadow-sm my-4"><div class="card-body">
+    <p><strong>{{ lecture.total }} of {{ limit }} MCQs</strong> &middot; {{ remaining }} remaining</p>
+    {% if remaining %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="row g-3">
+        <div class="col-md-9">
+          <label class="form-label" for="{{ form.source.id_for_label }}">Question source</label>
+          {{ form.source }}{{ form.source.errors }}
+          <div class="form-text">Use lecture content alone or select an uploaded past paper to match its style and difficulty with new questions on this lecture.</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="{{ form.count.id_for_label }}">Number of MCQs</label>
+          {{ form.count }}{{ form.count.errors }}
+        </div>
+      </div>
+      <div class="my-3">{{ form.consent }} {{ form.consent.label_tag }}{{ form.consent.errors }}</div>
+      <button class="btn btn-primary">Generate MCQs</button>
+    </form>
+    {% else %}Delete a question to make space for another.{% endif %}
+  </div></div>
+  {% for q in questions %}
+    <article class="card shadow-sm mb-3"><div class="card-body">
+      <div class="d-flex flex-wrap gap-2 mb-2">
+        {% if q.is_approved %}<span class="badge bg-success">Approved</span>{% else %}<span class="badge bg-secondary">Needs review</span>{% endif %}
+        <small class="text-muted">{{ q.get_source_display }}{% if q.past_paper %} &middot; {{ q.past_paper.original_filename }}{% endif %}</small>
+      </div>
+      <h3 class="h6">{{ forloop.counter }}. {{ q.question|linebreaksbr }}</h3>
+      <ol type="A">
+        {% for letter, text in q.options %}
+          <li {% if letter == q.correct_answer %}class="text-success fw-bold"{% endif %}>{{ text }}</li>
+        {% endfor %}
+      </ol>
+      <p><strong>Correct answer {{ q.correct_answer }}</strong> &middot; {{ q.explanation }}</p>
+      <form method="post" action="{% url 'courses:review_mcq' q.pk %}" class="d-flex gap-2">
+        {% csrf_token %}
+        {% if not q.is_approved %}<button class="btn btn-sm btn-success" name="action" value="approve">Approve</button>{% endif %}
+        <button class="btn btn-sm btn-outline-danger" name="action" value="delete" data-confirm="Delete this MCQ permanently?">Delete</button>
+      </form>
+    </div></article>
+  {% endfor %}
+{% elif course %}
+  <h2 class="h5">{{ course }}</h2>
+  <p>Select a lecture to generate or review up to {{ limit }} MCQs across both sources.</p>
+  <div class="list-group">
+    {% for item in lectures %}
+      <a class="list-group-item list-group-item-action d-flex justify-content-between gap-2" href="{% url 'courses:lecture_mcqs' course.pk item.pk %}">
+        Lecture {{ item.number }} &middot; {{ item.title }} <span class="text-nowrap">{{ item.total }} / {{ limit }}</span>
+      </a>
+    {% empty %}<p>Add lectures to this course first.</p>{% endfor %}
+  </div>
+{% else %}
+  <p>Choose a course to generate questions from lectures or in the style of a past exam.</p>
+  <div class="list-group">
+    {% for item in courses %}
+      <a class="list-group-item list-group-item-action" href="{% url 'courses:course_mcqs' item.pk %}">{{ item }}</a>
+    {% empty %}<p>No active courses available.</p>{% endfor %}
+  </div>
+{% endif %}
+{% endblock %}

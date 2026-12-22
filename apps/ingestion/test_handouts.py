@@ -1,4 +1,4 @@
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import pymupdf
 from django.core.management import call_command
@@ -28,9 +28,10 @@ class HandoutTests(AccountTestCase):
         self.course = Course.objects.create(code="CS", title="Computing", created_by=teacher)
         self.url = reverse("courses:upload_handout", args=[self.course.pk])
         self.enterContext(patch.object(Document._meta.get_field("file"), "storage", InMemoryStorage()))
-        client = self.enterContext(patch("apps.ingestion.services.handouts.OpenAI"))
+        client = self.enterContext(patch("apps.ingestion.services.handouts.AsyncOpenAI"))
         self.client_factory = client
-        self.parse = client.return_value.__enter__.return_value.responses.parse
+        self.parse = AsyncMock()
+        client.return_value.__aenter__.return_value.responses.parse = self.parse
         self.parse.return_value.status = "completed"
         self.parse.return_value.output_parsed = Outline(lectures=[{
             "title": "Loops", "description": "Iteration",
@@ -38,8 +39,7 @@ class HandoutTests(AccountTestCase):
         }])
 
     @patch("apps.ingestion.services.handouts.BATCH_SIZE", 25)
-    def test_all_pages_append_and_duplicate_is_rejected(self):
-        self.course.lectures.create(number=4, title="Existing")
+    def test_all_pages_generate_and_duplicate_is_rejected(self):
         upload = handout()
         response = self.client.post(self.url, {"handout": upload}, follow=True)
         self.assertContains(response, "Ready for review: 1 lecture and 1 topic.")
@@ -47,7 +47,7 @@ class HandoutTests(AccountTestCase):
         self.assertIn("First section", inputs)
         self.assertIn("Final section", inputs)
         self.assertGreater(self.parse.call_count, 1)
-        lecture = self.course.lectures.get(number=5)
+        lecture = self.course.lectures.get(number=1)
         self.assertEqual(lecture.topics.get().title, "For")
         self.assertFalse(lecture.is_verified)
         self.assertEqual(self.course.documents.get().total_pages, 2)
@@ -55,6 +55,36 @@ class HandoutTests(AccountTestCase):
         self.parse.reset_mock()
         self.client.post(self.url, {"handout": upload})
         self.parse.assert_not_called()
+
+    def test_existing_handout_lecture_is_enriched_without_outline_history(self):
+        lecture = self.course.lectures.create(
+            number=4, title="Loops", description="Original", is_verified=True, discovery_source="inferred",
+        )
+        topic = lecture.topics.create(title="For", description="Original notes", is_verified=True)
+        detail = reverse("courses:course_detail", args=[self.course.pk])
+        self.assertContains(self.client.get(detail), "Improve existing lectures")
+        response = self.client.post(self.url, {"handout": handout()}, follow=True)
+        self.assertContains(response, "Approve improvements")
+        self.assertIn("Loops", self.parse.call_args.kwargs["input"])
+        document = self.course.documents.get()
+        self.assertEqual(self.course.lectures.get().pk, lecture.pk)
+        self.assertEqual(lecture.topics.get().description, "Original notes")
+        self.client.post(reverse("courses:approve_handout", args=[self.course.pk, document.pk]), {
+            "job": document.processing_jobs.get().pk, "reviewed": "yes",
+        })
+        self.assertEqual(self.course.lectures.get().description, "Original\n\nIteration")
+        topic.refresh_from_db()
+        self.assertEqual(topic.description, "Original notes\n\nRepeat a block.")
+
+    @override_settings(HANDOUT_QUEUE=True)
+    def test_queued_handout_matches_lecture_created_before_worker_runs(self):
+        self.client.post(self.url, {"handout": handout()})
+        lecture = self.course.lectures.create(number=1, title="Loops")
+        call_command("process_handouts", once=True)
+        self.assertEqual(self.course.lectures.get().pk, lecture.pk)
+        job = self.course.documents.get().processing_jobs.get()
+        self.assertEqual(job.processing_report["proposals"][0]["id"], lecture.pk)
+        self.assertEqual(job.processing_report["lecture_ids"], [])
 
     @override_settings(PDF_MAX_CHARS=5)
     def test_text_limit_stops_generation(self):
@@ -160,6 +190,25 @@ class HandoutTests(AccountTestCase):
         self.client.post(self.url, {"handout": upload})
         self.parse.assert_called_once()
         self.assertIn("Computer Science", self.parse.call_args.kwargs["input"])
+
+    @override_settings(HANDOUT_QUEUE=True)
+    def test_deleting_during_ocr_stops_before_next_scan(self):
+        with pymupdf.open() as pdf:
+            for _ in range(2):
+                pdf.new_page().draw_rect((20, 20, 80, 80), fill=(0, 0, 1))
+            upload = SimpleUploadedFile("scan.pdf", pdf.tobytes(), "application/pdf")
+        self.client.post(self.url, {"handout": upload})
+        doc = self.course.documents.get()
+
+        def delete_during_scan(page):
+            self.client.post(reverse("courses:document_delete", args=[doc.pk]), {"confirm": "delete"})
+            return "Scanned text"
+
+        with patch("apps.ingestion.services.handouts.recognize_page", side_effect=delete_during_scan) as scan:
+            call_command("process_handouts", once=True)
+        scan.assert_called_once()
+        self.parse.assert_not_called()
+        self.assertFalse(self.course.documents.exists())
 
     def test_graphic_cover_does_not_block_later_pages(self):
         with pymupdf.open() as pdf:
