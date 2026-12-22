@@ -1,9 +1,6 @@
 """Teacher-only library. Only an explicit generation request starts AI processing."""
 import logging
-<<<<<<< HEAD
 from itertools import batched
-=======
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 from django.shortcuts import render
 from .forms import PowerPointUploadForm
 from django import forms
@@ -24,10 +21,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from apps.accounts.limits import retry_after
 from apps.ingestion.models import ProcessingJob
-<<<<<<< HEAD
-from apps.ingestion.services.handouts import basic_outline, save_basic_outline
-=======
->>>>>>> agents/1-add-back-button-on-almost-every-screen
+from apps.ingestion.services.handouts import basic_outline, existing_handout, save_basic_outline
 from apps.ingestion.services.validator import validate_pdf
 from .models import Course, Document
 from .permissions import managed_courses, require_active_course
@@ -69,24 +63,11 @@ def library(user):
     return Document.objects.filter(course__in=managed_courses(user))
 
 
-<<<<<<< HEAD
 def with_outline_status(documents):
     latest = ProcessingJob.objects.filter(
         document_id=OuterRef("pk"), status=ProcessingJob.Status.SUCCEEDED,
     ).order_by("-pk")
     return documents.annotate(local_draft=Subquery(latest.values("processing_report__local")[:1]))
-=======
-def locked_document(user, pk):
-    document = get_object_or_404(library(user).select_related("course").select_for_update(), pk=pk)
-    require_active_course(document.course)
-    return document
-
-
-def busy(document):
-    return document.status == Document.Status.PROCESSING or document.processing_jobs.filter(
-        status__in=(ProcessingJob.Status.PENDING, ProcessingJob.Status.RUNNING),
-    ).exists()
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 
 @login_required
@@ -138,7 +119,25 @@ def store_pdf(user, data):
         with transaction.atomic():
             course = get_object_or_404(managed_courses(user).select_for_update(), pk=data["course"].pk)
             require_active_course(course)
-            if course.documents.filter(file_hash=document.file_hash).exists():
+            if document.document_type == Document.DocumentType.HANDOUT:
+                existing = existing_handout(course, document.file_hash)
+                if existing:
+                    return existing, None, ""
+                if retry_after("uploads", user.pk, settings.HANDOUTS_PER_DAY, 86400):
+                    raise ValidationError("Daily upload limit reached. Please try again tomorrow.")
+            elif document.document_type == Document.DocumentType.PAST_PAPER:
+                existing = course.documents.select_for_update().filter(file_hash=document.file_hash).first()
+                if existing:
+                    if existing.document_type != Document.DocumentType.PAST_PAPER:
+                        raise ValidationError("This PDF is saved as another material type.")
+                    if existing.status == Document.Status.ARCHIVED:
+                        existing.status = existing.status_before_archive or Document.Status.UPLOADED
+                        existing.status_before_archive = ""
+                        existing.save(update_fields=["status", "status_before_archive"])
+                    return existing, None, ""
+                if retry_after("uploads", user.pk, settings.HANDOUTS_PER_DAY, 86400):
+                    raise ValidationError("Daily upload limit reached. Please try again tomorrow.")
+            elif course.documents.filter(file_hash=document.file_hash).exists():
                 raise ValidationError("This PDF already exists in this course. Check archived materials too.")
             document.course = course
             document.file.save(upload.name, upload, save=False)
@@ -158,7 +157,8 @@ def store_pdf(user, data):
 
 def save_upload(request, form):
     if request.method == "POST" and form.is_valid():
-        if retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
+        if (form.cleaned_data["document_type"] not in (Document.DocumentType.HANDOUT, Document.DocumentType.PAST_PAPER)
+                and retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400)):
             form.add_error(None, "Daily upload limit reached. Please try again tomorrow.")
         else:
             try:
@@ -170,10 +170,27 @@ def save_upload(request, form):
             except OSError:
                 form.add_error(None, "Could not save the PDF in private storage. Please try again.")
             else:
+                if form.cleaned_data["document_type"] == Document.DocumentType.PAST_PAPER:
+                    if document.status == Document.Status.NEEDS_REVIEW:
+                        return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{document.pk}")
+                    if document.status in (Document.Status.UPLOADED, Document.Status.FAILED):
+                        if not document.course.lectures.exists():
+                            messages.info(request, "Past paper saved. Add lectures, then open this paper to generate solved examples.")
+                        elif not settings.OPENAI_API_KEY:
+                            messages.info(request, "Past paper saved. Configure OPENAI_API_KEY to generate solved examples.")
+                        else:
+                            from .views import generate_material
+                            return generate_material(request, document.pk, enrich=True, upload_counted=added is not None)
+                    else:
+                        messages.info(request, "Opened the existing past paper.")
+                    return redirect("courses:document_detail", pk=document.pk)
+                if added is None:
+                    messages.info(request, "Opened the saved PDF. No new copy was created.")
+                    return redirect("courses:document_detail", pk=document.pk)
                 if (document.document_type == Document.DocumentType.OUTLINE
                         and request.POST.get("generate") == "yes" and not warning):
-                    from .views import generate_outline_response
-                    return generate_outline_response(request, document)
+                    from .views import generate_material
+                    return generate_material(request, document.pk, enrich=False)
                 if added:
                     label = "lecture" if added == 1 else "lectures"
                     messages.success(request, f"Outline uploaded. {added} {label} prepared locally. Select Create Content from Outline for OpenAI notes.")
@@ -213,7 +230,7 @@ def upload(request):
         return response
     return render(request, "courses/catalogue_form.html", {
         "form": form, "page_title": "Upload material", "submit_label": "Upload material",
-        "form_description": "PDFs stay private. Numbered lecture tables in outline PDFs create basic drafts for review without AI.",
+        "form_description": "Past papers are sent as extracted text with lecture and topic titles to OpenAI for solved examples when lectures and API access are available. API charges may apply. Only upload papers you have permission to share.",
         "cancel_url": reverse("courses:document_list"),
     })
 
@@ -224,11 +241,7 @@ def detail(request, pk):
 
     document = get_object_or_404(
 
-<<<<<<< HEAD
         with_outline_status(library(request.user)).select_related(
-=======
-        library(request.user).select_related(
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             "course",
             "uploaded_by"
         ),
@@ -237,7 +250,12 @@ def detail(request, pk):
 
     )
 
-<<<<<<< HEAD
+    can_enrich = (
+        document.course.is_active and document.document_type != Document.DocumentType.OUTLINE
+        and (document.status in (Document.Status.UPLOADED, Document.Status.FAILED)
+             or (document.status == Document.Status.NEEDS_REVIEW and document.processing_version == "pptx-v1"))
+        and document.course.lectures.exists()
+    )
     if document.document_type == Document.DocumentType.PPTX:
 
         from .views import presentation_location
@@ -249,23 +267,6 @@ def detail(request, pk):
             ),
 
             document=document, lecture__course_id=document.course_id
-=======
-    can_enrich = (
-        document.course.is_active and document.document_type != Document.DocumentType.OUTLINE
-        and (document.status in (Document.Status.UPLOADED, Document.Status.FAILED)
-             or (document.status == Document.Status.NEEDS_REVIEW and document.processing_version == "pptx-v1"))
-        and document.course.lectures.exists()
-    )
-    if document.document_type == Document.DocumentType.PPTX:
-
-        presentation = get_object_or_404(
-
-            LecturePresentation.objects.select_related(
-                "lecture"
-            ),
-
-            document=document
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
         )
 
@@ -278,11 +279,8 @@ def detail(request, pk):
             {
                 "document": document,
                 "presentation": presentation,
-<<<<<<< HEAD
                 "lecture_url": presentation_location(presentation),
-=======
                 "can_enrich": can_enrich,
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             }
 
         )
@@ -295,10 +293,7 @@ def detail(request, pk):
 
         {
             "document": document,
-<<<<<<< HEAD
-=======
             "can_enrich": can_enrich,
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             "cancel_url": reverse(
                 "courses:document_list"
             )
@@ -331,13 +326,8 @@ def serve(request, pk, download=False):
     if document.document_type == Document.DocumentType.PPTX:
 
         content_type = (
-<<<<<<< HEAD
             "application/vnd.ms-powerpoint" if document.original_filename.lower().endswith(".ppt")
             else "application/vnd.openxmlformats-officedocument.presentationml.presentation"
-=======
-            "application/vnd.openxmlformats-"
-            "officedocument.presentationml.presentation"
->>>>>>> agents/1-add-back-button-on-almost-every-screen
         )
 
         download = True
@@ -362,7 +352,6 @@ def serve(request, pk, download=False):
 
     return response
 
-<<<<<<< HEAD
 
 def locked_document(user, pk):
     document = get_object_or_404(library(user).select_for_update().select_related("course"), pk=pk)
@@ -376,8 +365,6 @@ def busy(document):
     ).exists()
 
 
-=======
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 @login_required
 @require_POST
 @transaction.atomic
@@ -443,13 +430,8 @@ def delete(request, pk):
                 # The job rows cascade with the document. Their absence after commit
                 # cancels workers, while a protected or rolled-back delete leaves them active.
                 document.delete()
-<<<<<<< HEAD
                 transaction.on_commit(lambda: remove_private_files(storage, [name], request))
-                messages.success(request, "Material deleted.")
-=======
-                transaction.on_commit(lambda: remove_private_file(storage, name, request))
                 messages.success(request, "Processing cancelled and material deleted." if active else "Material deleted.")
->>>>>>> agents/1-add-back-button-on-almost-every-screen
                 return redirect("courses:document_list")
     except ProtectedError:
         messages.error(request, "This material has protected references and cannot be deleted.")
@@ -478,7 +460,7 @@ def pptx_upload(request):
 
             try:
 
-                presentation = save_pptx_presentation(
+                presentation, attached = save_pptx_presentation(
 
                     course=form.cleaned_data[
                         "course"
@@ -521,8 +503,22 @@ def pptx_upload(request):
                 )
 
             else:
-<<<<<<< HEAD
-                from .views import presentation_location
+                from .views import generate_material, presentation_location
+
+                document = presentation.document
+                if not attached:
+                    if document.status == Document.Status.PROCESSING:
+                        messages.info(request, "These slides are being processed.")
+                        return redirect("courses:document_detail", pk=document.pk)
+                    if document.status == Document.Status.NEEDS_REVIEW and document.processing_version != "pptx-v1":
+                        return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{document.pk}")
+                    if request.POST.get("merge") != "yes" or document.status == Document.Status.READY:
+                        messages.info(request, f"Opened the existing slides for Lecture {presentation.lecture.number}.")
+                        return redirect(presentation_location(presentation))
+
+                if request.POST.get("merge") == "yes":
+                    return generate_material(request, document.pk, enrich=True)
+
                 count = presentation.total_slides
                 label = "slide" if count == 1 else "slides"
                 messages.success(
@@ -530,21 +526,6 @@ def pptx_upload(request):
                     f"Added {count} {label} to Lecture {presentation.lecture.number}."
                 )
                 return redirect(presentation_location(presentation))
-=======
-                if request.POST.get("merge") == "yes":
-                    from .views import generate_material
-                    return generate_material(request, presentation.document_id, enrich=True)
-
-                messages.success(
-                    request,
-                    "PowerPoint uploaded successfully."
-                )
-
-                return redirect(
-                    "courses:document_detail",
-                    pk=presentation.document_id
-                )
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
     else:
 

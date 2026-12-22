@@ -88,7 +88,9 @@ class MaterialTests(AccountTestCase):
     def test_duplicate_detection_includes_archived_files_but_is_per_course(self):
         self.create_material()
         self.client.post(self.url("archive"))
-        self.assertContains(self.upload("renamed.pdf"), "already exists")
+        self.assertRedirects(self.upload("renamed.pdf"), self.url("detail"))
+        self.document.refresh_from_db()
+        self.assertEqual(self.document.status, Document.Status.UPLOADED)
         second = Course.objects.create(code="CS3", title="Data", created_by=self.teacher)
         self.assertEqual(self.upload(course=second).status_code, 302)
         self.assertEqual(Document.objects.count(), 2)

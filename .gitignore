@@ -42,6 +42,7 @@ celerybeat-schedule*
 # Datasets, Model Weights & Vector Stores
 data/raw/
 data/processed/
+data/private_media/*
 artifacts/
 *.faiss
 *.pt

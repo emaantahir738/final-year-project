@@ -23,16 +23,16 @@ class AccountCommandTests(AccountTestCase):
     def test_command_line_flags_only_prompt_for_password(self, password_prompt, detail_prompt):
         for role in ("teacher", "student", "superuser"):
             with self.subTest(role=role):
-                username = f"mumtaz_{role}"
+                username = f"eman_{role}"
                 email = f"{role}@example.org"
                 password_prompt.reset_mock()
                 call_command(
                     f"create_{role}", "--username", username,
-                    "--first-name", "Muhammad", "--last-name", "Mumtaz",
+                    "--first-name", "Muhammad", "--last-name", "Tahir",
                     "--email", email, stdout=StringIO(),
                 )
                 user = User.objects.get(username=username)
-                self.assertEqual(user.get_full_name(), "Muhammad Mumtaz")
+                self.assertEqual(user.get_full_name(), "Muhammad Tahir")
                 self.assertEqual(user.email, email)
                 self.assertEqual(password_prompt.call_count, 2)
 

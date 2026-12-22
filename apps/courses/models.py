@@ -143,6 +143,7 @@ class Lecture(models.Model):
         default=DiscoverySource.MANUAL,
     )
 
+    solved_examples = models.JSONField(default=list, editable=False)
     from_outline = models.BooleanField(default=False, db_default=False, editable=False)
     is_verified = models.BooleanField(default=False)
 
@@ -391,6 +392,7 @@ class Document(models.Model):
 
         ordering = ["-uploaded_at"]
         indexes = [
+            models.Index(fields=["course", "file_hash"], name="doc_course_hash_idx"),
             models.Index(fields=["course", "document_type", "-uploaded_at", "-id"], name="doc_course_type_recent_idx"),
             models.Index(fields=["-uploaded_at", "-id"], name="doc_recent_idx"),
         ]
@@ -399,7 +401,8 @@ class Document(models.Model):
 
             models.UniqueConstraint(
                 fields=["course", "file_hash"],
-                name="unique_document_hash_per_course",
+                condition=~Q(document_type="pptx"),
+                name="unique_non_ppt_hash_per_course",
             ),
 
             models.CheckConstraint(
@@ -511,9 +514,6 @@ class PresentationSlide(models.Model):
 
     def __str__(self):
 
-<<<<<<< HEAD
-        return f"Slide {self.slide_number}"
-=======
         return f"Slide {self.slide_number}"
 
 
@@ -552,4 +552,3 @@ class MCQ(models.Model):
     @property
     def options(self):
         return [(key, getattr(self, f"option_{key.lower()}")) for key in "ABCD"]
->>>>>>> agents/1-add-back-button-on-almost-every-screen

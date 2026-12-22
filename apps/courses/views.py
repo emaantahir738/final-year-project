@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import Count, F, Prefetch, Q
+from django.db.models import Count, F, Prefetch, Q, prefetch_related_objects
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -32,11 +32,7 @@ from apps.ingestion.services.enrichment import apply_proposals, proposal_digest,
 from apps.ingestion.services.english import require_english
 from apps.ingestion.services.outline_alignment import apply_plan
 from .duplication import copy_course, suggested_code
-<<<<<<< HEAD
 from .materials import remove_private_files
-=======
-from .materials import remove_private_file
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 from .forms import (
     CourseForm,
     LectureForm,
@@ -173,9 +169,66 @@ def prepare_reviews(course, handouts, page):
             lecture.page_link = f"?page={positions.get(lecture.pk, 1)}"
             lectures[lecture.pk] = lecture
     for job in jobs:
+        for change in job.proposals or []:
+            if change.get("examples") and change["id"] in lectures:
+                lecture = lectures[change["id"]]
+                lecture.exam_drafts = getattr(lecture, "exam_drafts", [])
+                lecture.exam_drafts.append({"document_id": job.document_id, "examples": change["examples"]})
         job.parents = sorted(
             (lectures[pk] for pk in job.parents if pk in lectures), key=lambda item: item.number,
         )
+
+
+def prepare_lecture_content(course, page):
+    """Keep approved source material available without repeating it in the lesson."""
+    lectures = {lecture.pk: lecture for lecture in page}
+    approved = []
+    for lecture in lectures.values():
+        lecture.visible_topics = list(lecture.topics.all())
+        lecture.has_merged_notes = False
+        lecture.merged_topics = []
+        lecture.merged_decks = []
+        approved.extend(deck.document_id for deck in lecture.slide_decks if deck.document.approved_at)
+        lecture.slide_decks = [
+            deck for deck in lecture.slide_decks if deck.document.status != Document.Status.ARCHIVED
+        ]
+
+    # Follow the saved notes backwards if several decks were merged in sequence.
+    previous_notes = {pk: lecture.description for pk, lecture in lectures.items()}
+    reports = ProcessingJob.objects.filter(
+        document_id__in=approved, document__course=course,
+        status=ProcessingJob.Status.SUCCEEDED, processing_report__merge_lecture__isnull=False,
+    ).order_by("-pk").values_list("document_id", "processing_report__proposals")
+    for document_id, proposals in reports:
+        for proposal in proposals or []:
+            lecture = lectures.get(proposal["id"])
+            notes = proposal.get("notes")
+            if not lecture or not notes or "original" not in proposal:
+                continue
+            # Supplements can extend the approved text. An unrelated rewrite
+            # must not suppress the original topics.
+            current = previous_notes[lecture.pk]
+            if current != notes and not current.startswith(notes + "\n\n"):
+                continue
+            original = proposal["original"]
+            previous_notes[lecture.pk] = original["notes"]
+            if not lecture.has_merged_notes:
+                lecture.has_merged_notes = True
+                originals = {(t["title"], t["notes"]) for t in original["topics"]}
+                lecture.visible_topics = []
+                for topic in lecture.topics.all():
+                    if (topic.title, topic.description) in originals:
+                        lecture.merged_topics.append(topic)
+                    else:
+                        lecture.visible_topics.append(topic)
+            for deck in lecture.slide_decks:
+                if deck.document_id == document_id:
+                    lecture.merged_decks.append(deck)
+                    lecture.slide_decks.remove(deck)
+                    break
+
+    # Only fetch transcripts that will actually be displayed.
+    prefetch_related_objects([deck for lecture in lectures.values() for deck in lecture.slide_decks], "slides")
 
 
 @login_required
@@ -187,19 +240,14 @@ def course_detail(request, course_id):
         course_id,
     )
 
-    decks = LecturePresentation.objects.filter(document__course=course).exclude(
-        document__status=Document.Status.ARCHIVED,
-    ).select_related("document").prefetch_related("slides").order_by("created_at", "pk")
+    decks = LecturePresentation.objects.filter(document__course=course).select_related(
+        "document",
+    ).order_by("created_at", "pk")
     lectures = Paginator(course.lectures.order_by("number").prefetch_related(
         Prefetch("topics", queryset=Topic.objects.order_by("lecture_id", "sequence", "pk")),
-<<<<<<< HEAD
         Prefetch("presentations", queryset=decks, to_attr="slide_decks"),
-=======
-        Prefetch("presentations", queryset=LecturePresentation.objects.select_related("document").filter(
-            document__course=course,
-        ).exclude(document__status=Document.Status.ARCHIVED), to_attr="slide_decks"),
->>>>>>> agents/1-add-back-button-on-almost-every-screen
     ), LECTURES_PER_PAGE).get_page(request.GET.get("page"))
+    prepare_lecture_content(course, lectures)
     handouts = course.documents.filter(processing_version__in=GENERATION_VERSIONS).exclude(
         status__in=["ready", "archived"]
     ).exclude(processing_version=OUTLINE_VERSION, status=Document.Status.UPLOADED)
@@ -212,13 +260,11 @@ def course_detail(request, course_id):
                 affected_ids=F("processing_report__affected_ids"),
                 topic_ids=F("processing_report__topic_ids"),
                 skipped_pages=F("processing_report__skipped_pages"),
-<<<<<<< HEAD
                 local_draft=F("processing_report__local"),
-=======
                 proposals=F("processing_report__proposals"),
+                omitted=F("processing_report__omitted"),
                 outline_plan=F("processing_report__outline_plan"),
                 unassigned=F("processing_report__unassigned"),
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             ).order_by("-pk")[:1], to_attr="review_jobs",
         ))
         prepare_reviews(course, handouts, lectures)
@@ -240,10 +286,6 @@ def course_detail(request, course_id):
 def upload_handout(request, course_id):
     course = get_managed_course(request.user, course_id)
     require_active_course(course)
-    wait = retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400)
-    if wait:
-        messages.error(request, "Daily handout limit reached. Please try again tomorrow.")
-        return redirect("courses:course_detail", course_id=course.pk)
     try:
         result = import_handout(course, request.user, request.FILES.get("handout"))
     except JobCancelled:
@@ -266,6 +308,16 @@ def upload_handout(request, course_id):
         if result is None:
             messages.success(request, "Handout queued. Refresh this page to check progress.")
             return redirect("courses:course_detail", course_id=course.pk)
+        if "existing" in result:
+            document = result["existing"]
+            if document.status == Document.Status.NEEDS_REVIEW and document.processing_version in GENERATION_VERSIONS:
+                messages.info(request, "Opened the existing review for this PDF.")
+                return redirect(reverse("courses:course_detail", args=[course.pk]) + f"#review-{document.pk}")
+            if document.status == Document.Status.PROCESSING:
+                messages.info(request, "This PDF is being processed. No new job was started.")
+            else:
+                messages.info(request, "Opened the saved PDF. No new copy was created.")
+            return redirect("courses:document_detail", pk=document.pk)
         if result.get("proposals") or result.get("unassigned"):
             messages.success(request, "Proposed improvements are ready for review. No new lectures were created.")
             return redirect("courses:course_detail", course_id=course.pk)
@@ -289,27 +341,16 @@ def enrich_lectures(request, pk):
     return generate_material(request, pk, enrich=True)
 
 
-def generate_material(request, pk, *, enrich):
+def generate_material(request, pk, *, enrich, upload_counted=False):
     documents = Document.objects.filter(course__in=managed_courses(request.user))
     outline = {"document_type": Document.DocumentType.OUTLINE}
     document = get_object_or_404(
         documents.exclude(**outline) if enrich else documents.filter(**outline), pk=pk,
     )
     require_active_course(document.course)
-<<<<<<< HEAD
-    return generate_outline_response(request, document)
-
-
-def generate_outline_response(request, document):
-    pk = document.pk
-    back = reverse("courses:course_outlines", args=[document.course_id])
-    if retry_after("outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
-        messages.error(request, "Daily outline generation limit reached. Please try again tomorrow.")
-=======
     back = reverse("courses:document_detail", args=[pk]) if enrich else reverse("courses:course_outlines", args=[document.course_id])
-    if retry_after("uploads" if enrich else "outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
+    if not upload_counted and retry_after("uploads" if enrich else "outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
         messages.error(request, "Daily generation limit reached. Please try again tomorrow.")
->>>>>>> agents/1-add-back-button-on-almost-every-screen
         return redirect(back)
     try:
         job = start_material_job(pk, request.user, enrich=enrich, merge=request.POST.get("merge") == "yes")
@@ -319,7 +360,13 @@ def generate_outline_response(request, document):
     except (Document.DoesNotExist, IntegrityError):
         messages.error(request, "The material changed. Refresh the page before retrying.")
         return redirect(back)
+    if job is None:
+        messages.info(request, "This material is already being processed or has a saved result.")
+        return redirect(back)
     if job.status == ProcessingJob.Status.PENDING:
+        if document.document_type == Document.DocumentType.PAST_PAPER:
+            messages.success(request, "Past paper queued. Refresh the course to review solved examples.")
+            return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
         messages.success(request, "Content generation queued. Refresh to check progress and review any additions.")
         return redirect(back)
     else:
@@ -329,7 +376,8 @@ def generate_outline_response(request, document):
             messages.info(request, "Processing was cancelled.")
             return redirect("courses:document_list")
         except Exception as error:
-            fail(job)
+            exam_error = document.document_type == Document.DocumentType.PAST_PAPER and isinstance(error, ValidationError)
+            fail(job, error.messages[0] if exam_error else None)
             if isinstance(error, ValidationError):
                 messages.error(request, error.messages[0])
             elif isinstance(error, (OpenAIError, SchemaError, OSError, IntegrityError, Course.DoesNotExist)):
@@ -337,6 +385,9 @@ def generate_outline_response(request, document):
             else:
                 raise
             return redirect(back)
+        if document.document_type == Document.DocumentType.PAST_PAPER:
+            messages.success(request, "Solved examples are ready. Check the lecture matches and answers before approval.")
+            return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
         if report.get("outline_plan"):
             messages.success(request, "Review the full outline and the placement of your existing content.")
             return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
@@ -430,6 +481,10 @@ def approve_handout(request, course_id, document_id):
     document.approved_at = timezone.now()
     document.status = Document.Status.READY
     document.save(update_fields=["approved_by", "approved_at", "status"])
+    if report.get("proposals") and report["proposals"][0].get("examples"):
+        messages.success(request, "Solved examples added to the matched lectures.")
+        first = course.lectures.get(pk=report["proposals"][0]["id"])
+        return redirect(lecture_location(course, first).split("#")[0] + f"#lecture-{first.pk}")
     if document.processing_version == ENRICH_VERSION:
         messages.success(request, "Lecture improvements approved.")
     else:
@@ -893,8 +948,6 @@ def topic_edit(
 @login_required
 @require_http_methods(["GET", "POST"])
 def course_delete(request, course_id):
-<<<<<<< HEAD
-=======
     if request.method != "POST" or request.POST.get("confirm") != "delete":
         course = get_managed_course(request.user, course_id)
         return render(request, "courses/course_delete.html", {
@@ -904,12 +957,10 @@ def course_delete(request, course_id):
             "cancel_url": reverse("courses:course_list"),
         })
 
->>>>>>> agents/1-add-back-button-on-almost-every-screen
     try:
         with transaction.atomic():
             course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
             course_code = course.code
-<<<<<<< HEAD
             document_files = list(
                 course.documents.select_for_update().order_by("pk").values_list("file", flat=True)
             )
@@ -919,19 +970,7 @@ def course_delete(request, course_id):
                 segment__page__document__course=course,
             ).delete()
             course.documents.all().delete()
-=======
-            documents = course.documents.all()
-            files = list(documents.select_for_update().order_by("pk").values_list("file", flat=True))
-            storage = Document._meta.get_field("file").storage
-
-            # Revisions protect page segments, and documents protect their course.
-            # Remove each in dependency order, keeping standalone deletion safeguards.
-            MappingRevision.objects.filter(segment__page__document__course=course).delete()
-            documents.delete()
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             course.delete()
-            for name in set(files):
-                transaction.on_commit(lambda name=name: remove_private_file(storage, name, request))
 
             storage = Document._meta.get_field("file").storage
             transaction.on_commit(lambda: remove_private_files(storage, document_files, request))

@@ -91,6 +91,12 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 .modules i { grid-row: span 2; line-height: 1; }
 .modules span { align-self: end; font-size: .9rem; color: #485b61; }
 .lecture-heading { flex: 1 1 18rem; min-width: 0; }
+.lecture-card > summary { cursor: pointer; list-style: none; }
+.lecture-card > summary::-webkit-details-marker { display: none; }
+.lecture-card > summary:focus-visible { outline: 3px solid var(--primary); outline-offset: 2px; }
+.lecture-card:not([open]) > summary { border-bottom: 0; border-radius: inherit; }
+.lecture-card:not([open]) .lecture-collapse,
+.lecture-card[open] .lecture-expand { display: none; }
 .lecture-notes { max-width: 80ch; line-height: 1.75; overflow-wrap: anywhere; }
 .lecture-notes h4 { margin-block: 1.5rem .6rem; color: #48228d; }
 .lecture-notes p { white-space: pre-wrap; }

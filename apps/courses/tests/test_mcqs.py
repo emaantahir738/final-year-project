@@ -21,7 +21,7 @@ class MCQTests(AccountTestCase):
         self.lecture = self.course.lectures.create(number=1, title="Loops", description="Iteration")
         self.url = reverse("courses:lecture_mcqs", args=[self.course.pk, self.lecture.pk])
         self.enterContext(patch.object(Document._meta.get_field("file"), "storage", InMemoryStorage()))
-        self.paper = store_pdf(self.teacher, {
+        self.paper, _, _ = store_pdf(self.teacher, {
             "course": self.course, "title": "Midterm", "document_type": "past_paper", "file": handout(),
         })
         client = self.enterContext(patch("apps.ingestion.services.handouts.AsyncOpenAI"))

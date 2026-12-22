@@ -10,11 +10,7 @@
             {% else %}
             <form method="post" action="{% url 'courses:create_outline_content' document.pk %}" data-generate-outline>
                 {% csrf_token %}
-<<<<<<< HEAD
                 <p class="small text-secondary mb-2">{% if document.local_draft and document.status == "needs_review" %}Generate overviews and topics in place of the local study prompts. Teacher edits are preserved.{% else %}Add missing lectures and topics using a saved draft when available.{% endif %} Generating new notes sends outline text to OpenAI and may incur charges.</p>
-=======
-                <p class="small text-secondary mb-2">Builds the full lecture list from this outline and matches existing content for review. Uses a saved draft when available or sends outline text to OpenAI, which may incur charges.</p>
->>>>>>> agents/1-add-back-button-on-almost-every-screen
                 <button type="submit" class="btn btn-primary">Create Content from Outline</button>
             </form>
             {% endif %}

@@ -1,0 +1,9 @@
+<div class="d-flex gap-2">
+    <a href="{% url 'courses:topic_edit' course.id lecture.id topic.id %}"
+       class="btn btn-sm btn-outline-secondary">Edit Topic</a>
+    <form method="post" action="{% url 'courses:topic_delete' course.id lecture.id topic.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-danger"
+                data-confirm="Permanently delete this topic?">Delete Topic</button>
+    </form>
+</div>

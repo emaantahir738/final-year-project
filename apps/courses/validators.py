@@ -12,6 +12,24 @@ ROMANIZED_MARKERS = {
     "hoti", "hai", "hain", "nahi", "liye", "samjho",
 }
 
+# Strip only from the detector's input. In particular, split sentences *after*
+# recognizing member access and namespaces, so ios::in and file.open stay whole.
+_TECHNICAL_TOKEN = re.compile(
+    r"""
+    \\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})
+    | \b(?i:0x[0-9a-f][0-9a-f_']*[ul]* | 0b[01][01_']*[ul]* | 0o[0-7_]+
+             | [0-9a-f]+h | [0-9a-f]+_16)\b
+    | \b[A-F0-9]{2,}\b
+    | \b[a-zA-Z_]\w*(?:(?:::|->|\.)[a-zA-Z_]\w*)+(?=\s*\(|\b)
+    | \b[a-zA-Z_]\w*(?=\s*[\[(])
+    | \b(?:int|float|double|void|char|bool|long|short|auto|size_t|unsigned|signed)
+        [ \t]+[*&]*[a-zA-Z_]\w*\b
+    | \b(?:cin|cout|cerr|endl|nullptr|NULL)\b
+    | \b[a-zA-Z_]\w*(?=[ \t]*(?:<<|>>|\+\+|--|[+*/%&|^-]?=(?!=)))
+    """,
+    re.VERBOSE,
+)
+
 
 @lru_cache(maxsize=1)
 def _detector():
@@ -34,6 +52,7 @@ def is_english(value):
             return False
         previous_greek = greek
 
+    text = _TECHNICAL_TOKEN.sub(" ", text)
     # Check each passage so an English introduction cannot mask a translated paragraph.
     for passage in re.split(r"[.!?\n:;]+", text):
         words = re.findall(r"[a-z]{2,}", passage.lower())

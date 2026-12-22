@@ -53,9 +53,9 @@ class CourseDeletionTests(TestCase):
         presentation.slides.create(slide_number=1, extracted_text="Example")
         paths = list(self.course.documents.values_list("file", flat=True))
         self.assertEqual(len(paths), 6)
-        self.assertContains(self.client.get(reverse("courses:course_list")), "including outlines, handouts")
+        self.assertContains(self.client.get(self.url), "including archived files")
         with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(self.url)
+            self.client.post(self.url, {"confirm": "delete"})
             self.assertTrue(all(self.storage.exists(name) for name in paths))
         self.assertFalse(any(self.storage.exists(name) for name in paths))
         for model in (Course, Document, OutlineVersion, ProcessingJob, Lecture, Topic, LecturePresentation, PresentationSlide):
@@ -66,7 +66,7 @@ class CourseDeletionTests(TestCase):
         outline = self.material("outline", 1)
         with self.captureOnCommitCallbacks(execute=True):
             with transaction.atomic():
-                self.client.post(self.url)
+                self.client.post(self.url, {"confirm": "delete"})
                 transaction.set_rollback(True)
         self.assertTrue(self.course.documents.filter(pk=outline.pk).exists())
         self.assertTrue(self.storage.exists(outline.file.name))
@@ -80,11 +80,13 @@ class CourseDeletionTests(TestCase):
             file_hash=outline.file_hash, file_size=7, total_pages=1,
         )
         self.client.force_login(other)
-        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.assertEqual(self.client.post(self.url, {"confirm": "delete"}).status_code, 404)
         self.client.force_login(self.teacher)
-        self.assertEqual(self.client.get(self.url).status_code, 405)
+        self.assertContains(self.client.get(self.url), "Yes, delete course")
+        self.client.post(self.url)
+        self.assertTrue(Course.objects.filter(pk=self.course.pk).exists())
         with self.captureOnCommitCallbacks(execute=True):
-            self.client.post(self.url)
+            self.client.post(self.url, {"confirm": "delete"})
         self.assertFalse(Course.objects.filter(pk=self.course.pk).exists())
         self.assertTrue(second.documents.filter(pk=shared.pk).exists())
         self.assertTrue(self.storage.exists(shared.file.name))
@@ -101,7 +103,7 @@ class CourseDeletionTests(TestCase):
 
         with patch.object(self.storage, "delete", side_effect=remove), self.assertLogs("apps.courses.materials"):
             with self.captureOnCommitCallbacks(execute=True):
-                self.client.post(self.url)
+                self.client.post(self.url, {"confirm": "delete"})
         self.assertFalse(self.storage.exists(handout.file.name))
         self.assertTrue(self.storage.exists(outline.file.name))
 
@@ -129,7 +131,7 @@ class CourseDeletionTests(TestCase):
 
         response = self.client.post(
             reverse("courses:course_delete", args=[self.course.pk]),
-            follow=True,
+            {"confirm": "delete"}, follow=True,
         )
 
         self.assertRedirects(response, reverse("courses:course_list"))
@@ -156,6 +158,6 @@ class CourseDeletionTests(TestCase):
             )
             with patch.object(storage, "delete") as delete_file:
                 with self.captureOnCommitCallbacks(execute=True):
-                    self.client.post(reverse("courses:course_delete", args=[self.course.pk]))
+                    self.client.post(self.url, {"confirm": "delete"})
 
             delete_file.assert_called_once_with("handouts/course_1/handout.pdf")

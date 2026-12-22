@@ -32,7 +32,7 @@ def copy_course(source, destination, user):
             validate_english(lecture.description)
         copies = Lecture.objects.bulk_create([
             Lecture(course=destination, number=item.number, title=item.title,
-                    description=item.description, discovery_source=item.discovery_source,
+                    description=item.description, solved_examples=item.solved_examples, discovery_source=item.discovery_source,
                     is_verified=item.is_verified, from_outline=item.from_outline)
             for item in group
         ])

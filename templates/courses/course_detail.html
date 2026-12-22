@@ -16,6 +16,7 @@
             Course outline
         </a>
         {% if course.is_active %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:material_upload' %}?course={{ course.pk }}&amp;type=past_paper">Upload past paper</a>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:course_mcqs' course.pk %}">MCQs</a>
         {% endif %}
 
@@ -83,6 +84,9 @@
         {% if handout.status == "processing" and course.is_active %}
             <a class="mt-2 btn btn-outline-danger align-self-start" href="{% url 'courses:document_confirm_delete' handout.pk %}">Stop processing and delete</a>
         {% endif %}
+        {% if handout.document_type == "past_paper" %}
+            <a href="{% url 'courses:document_detail' handout.pk %}">View past paper</a>
+        {% endif %}
         {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
         {% if handout.status == "needs_review" and course.is_active %}
             {% for job in handout.review_jobs %}
@@ -92,19 +96,6 @@
                         {{ job.skipped_pages|join:", " }}.
                     </p>
                 {% endif %}
-<<<<<<< HEAD
-                {% if job.lecture_ids or job.topic_ids %}
-                    {% if job.local_draft %}
-                        <p>This draft contains lecture titles and study prompts. Generate OpenAI notes before approval to replace the prompts with explanations and examples.</p>
-                        <form method="post" action="{% url 'courses:create_outline_content' handout.pk %}" data-generate-outline class="mb-3">
-                            {% csrf_token %}
-                            <p class="small text-secondary">Sends the course title and outline text to OpenAI and may incur API charges.</p>
-                            <button type="submit" class="btn btn-primary">Create Content from Outline</button>
-                        </form>
-                    {% else %}
-                        <p>Check the generated explanations and examples before approving these additions.</p>
-                    {% endif %}
-=======
                 {% if job.outline_plan %}
                     <h3 class="h5 mt-3">Review {{ job.outline_plan.rows|length }} outline lectures</h3>
                     <p>Approval will apply the outline order and titles, merge matching lectures and move existing topics and presentations. Your current course stays unchanged until approval.</p>
@@ -133,13 +124,29 @@
                 {% elif job.no_targets %}
                     <p>Restore or create a lecture before reviewing these suggestions.</p>
                 {% elif job.proposals or job.unassigned %}
-                    {% if job.proposals.0.original %}
+                    {% if job.proposals.0.examples %}
+                        <p>Check each solution against the paper and confirm its lecture placement. Existing notes will be kept.</p>
+                        {% if job.omitted %}
+                            <details class="alert alert-warning">
+                                <summary>Questions left out ({{ job.omitted|length }})</summary>
+                                {% for item in job.omitted %}
+                                    <p>Page {{ item.page }} &middot; {{ item.question }}</p><p>{{ item.reason }}</p>
+                                {% endfor %}
+                            </details>
+                        {% endif %}
+                    {% elif job.proposals.0.original %}
                         <p>Approval replaces the lecture notes with this draft. Your topics and original slides stay intact.</p>
                     {% else %}
                         <p>Review the proposed additions. Existing notes will be kept.</p>
                     {% endif %}
                     {% for change in job.proposals %}
                         <h3 class="h5">{% if change.number %}Lecture {{ change.number }} &middot; {% endif %}{{ change.title }}</h3>
+                        {% if change.examples %}
+                            <details class="mb-3">
+                                <summary>Check {{ change.examples|length }} solved example{{ change.examples|pluralize }}</summary>
+                                {% include "courses/solved_examples.html" with examples=change.examples only %}
+                            </details>
+                        {% endif %}
                         {% if change.automatic %}<p class="small text-secondary">Matched by content similarity. Check this placement before approval.</p>{% endif %}
                         {% if change.weak_matches %}<p class="alert alert-warning">Low similarity or tied matches. Check the placement of {{ change.weak_matches|join:", " }}.</p>{% endif %}
                         {% if change.original %}
@@ -161,12 +168,20 @@
                             <input class="form-check-input" type="checkbox" name="reviewed" value="yes" required>
                             I have reviewed the proposed lecture changes.
                         </label>
-                        <button class="btn btn-primary">{% if job.proposals.0.original %}Approve merged lecture{% else %}Approve improvements{% endif %}</button>
+                        <button class="btn btn-primary">{% if job.proposals.0.examples %}Approve solved examples{% elif job.proposals.0.original %}Approve merged lecture{% else %}Approve improvements{% endif %}</button>
                         <button class="btn btn-outline-secondary" name="discard" value="yes" formnovalidate>Discard suggestions</button>
                     </form>
                 {% elif job.lecture_ids or job.topic_ids %}
-                    <p>Check the generated explanations and examples before approving these additions.</p>
->>>>>>> agents/1-add-back-button-on-almost-every-screen
+                    {% if job.local_draft %}
+                        <p>This draft contains lecture titles and study prompts. Generate OpenAI notes before approval to replace the prompts with explanations and examples.</p>
+                        <form method="post" action="{% url 'courses:create_outline_content' handout.pk %}" data-generate-outline class="mb-3">
+                            {% csrf_token %}
+                            <p class="small text-secondary">Sends the course title and outline text to OpenAI and may incur API charges.</p>
+                            <button type="submit" class="btn btn-primary">Create Content from Outline</button>
+                        </form>
+                    {% else %}
+                        <p>Check the generated explanations and examples before approving these additions.</p>
+                    {% endif %}
                     <ul>
                     {% for lecture in job.parents %}
                         <li>
@@ -209,80 +224,69 @@
 
     <!-- Lectures -->
 
-    <div class="d-flex justify-content-between
-                align-items-center mb-3">
-
-        <h3>Lectures and Topics</h3>
-
-        {% if course.is_active %}
-
-        <a href="{% url 'courses:lecture_create' course.id %}"
-           class="btn btn-primary">
-
-            Add Lecture
-
-        </a>
-
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <h3 class="me-auto mb-0">Lectures and Topics</h3>
+        {% if lectures %}
+            <div id="lecture-controls" role="group" aria-label="Lectures on this page" hidden>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-expand>Expand all</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-collapse>Collapse all</button>
+            </div>
         {% endif %}
-
+        {% if course.is_active %}
+            <a href="{% url 'courses:lecture_create' course.id %}" class="btn btn-primary">Add Lecture</a>
+        {% endif %}
     </div>
 
     {% for lecture in lectures %}
-
-    <div id="lecture-{{ lecture.pk }}" class="card shadow-sm mb-3">
-
-        <div class="card-header">
-
-<<<<<<< HEAD
-            <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
-=======
-            <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
->>>>>>> agents/1-add-back-button-on-almost-every-screen
-
-                <div class="lecture-heading">
-
-                    <h5 class="mb-1">
-
-                        Lecture {{ lecture.number }}:
-                        {{ lecture.title }}
-
-                    </h5>
-
-                    <small class="text-muted">
-
-                        Source:
-                        {{ lecture.get_discovery_source_display }}
-
-                    </small>
-
-                    {% if lecture.is_verified %}
-
-                    <span class="badge bg-success">
-                        Verified
-                    </span>
-
+    <details id="lecture-{{ lecture.pk }}" class="lecture-card card shadow-sm mb-3">
+        <summary class="card-header d-flex gap-2 align-items-center py-3">
+            <span class="lecture-heading">
+                <span class="d-block h5 mb-1 text-break">Lecture {{ lecture.number }}: {{ lecture.title }}</span>
+                <small class="text-muted">
+                    {% if lecture.has_merged_notes %}
+                        Merged lecture
                     {% else %}
-
-                    <span class="badge bg-warning text-dark">
-                        Unverified
-                    </span>
-
+                        Source: {{ lecture.get_discovery_source_display }}
                     {% endif %}
-
-                </div>
+                </small>
+                {% if lecture.is_verified %}
+                    <span class="badge bg-success">Verified</span>
+                {% else %}
+                    <span class="badge bg-warning text-dark">Unverified</span>
+                {% endif %}
+            </span>
+            <span class="small fw-semibold text-primary flex-shrink-0">
+                <span class="lecture-expand">Expand <i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+                <span class="lecture-collapse">Collapse <i class="bi bi-chevron-up" aria-hidden="true"></i></span>
+            </span>
+        </summary>
+        <div class="card-body">
+            <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
+                {% if lecture.merged_decks or lecture.merged_topics %}
+                    <details class="small">
+                        <summary>Lecture sources</summary>
+                        {% for deck in lecture.merged_decks %}
+                            <a class="d-block mt-2 text-break" id="presentation-{{ deck.pk }}"
+                               href="{% url 'courses:document_detail' deck.document_id %}">
+                                {{ deck.document.original_filename }} &middot; {{ deck.total_slides }} slide{{ deck.total_slides|pluralize }}
+                            </a>
+                        {% endfor %}
+                        {% for topic in lecture.merged_topics %}
+                            <div id="topic-{{ topic.pk }}" class="d-flex align-items-center gap-2 mt-2">
+                                {{ topic.title }}
+                                {% if course.is_active %}
+                                    {% include "courses/topic_actions.html" %}
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </details>
+                {% endif %}
 
                 {% if course.is_active %}
 
-<<<<<<< HEAD
-                <div class="d-flex flex-wrap gap-1">
-                    <a href="{% url 'courses:pptx_upload' %}?course={{ course.pk }}&amp;lecture_number={{ lecture.number }}"
-                       class="btn btn-sm btn-outline-primary">Add slides</a>
-
-=======
                 <div class="d-flex flex-wrap gap-2">
                     <a href="{% url 'courses:pptx_upload' %}?course={{ course.pk }}&amp;lecture_number={{ lecture.number }}"
                        class="btn btn-sm btn-outline-primary">Add slides</a>
->>>>>>> agents/1-add-back-button-on-almost-every-screen
                     <a href="{% url 'courses:lecture_edit' course.id lecture.id %}"
                        class="btn btn-sm btn-outline-primary">
 
@@ -296,44 +300,32 @@
                         Add Topic
 
                     </a>
-                    <form method="post"
-      action="{% url 'courses:lecture_delete' course.id lecture.id %}"
-      class="d-inline">
-
-    {% csrf_token %}
-
-    <button type="submit"
-            class="btn btn-sm btn-danger"
-            data-confirm="Permanently delete this lecture and all its topics?">
-
-        Delete Lecture
-
-    </button>
-
-</form>
-
+                    <form method="post" action="{% url 'courses:lecture_delete' course.id lecture.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm btn-danger"
+                                data-confirm="Permanently delete this lecture and all its topics?">
+                            Delete Lecture
+                        </button>
+                    </form>
                 </div>
-
                 {% endif %}
-
             </div>
 
-        </div>
-
-        <div class="card-body">
-
-            {% for deck in lecture.slide_decks %}
-                <p class="small text-break">
-                    <a href="{% url 'courses:document_detail' deck.document_id %}">
-                        {{ deck.document.original_filename }}
-                    </a> &middot; {{ deck.total_slides }} slide{{ deck.total_slides|pluralize }}
-                </p>
-            {% endfor %}
             {% if lecture.description %}
 
             {% render_notes lecture.description %}
 
             {% endif %}
+
+            {% if lecture.solved_examples %}
+                <h4 class="h5 fw-bold mt-4">Solved past exam questions</h4>
+                {% include "courses/solved_examples.html" with examples=lecture.solved_examples only %}
+            {% endif %}
+            {% for draft in lecture.exam_drafts %}
+                <h4 class="h5 fw-bold mt-4">Solved past exam questions &middot; Draft</h4>
+                <a href="#review-{{ draft.document_id }}">Review solutions and lecture placement</a>
+                {% include "courses/solved_examples.html" with examples=draft.examples only %}
+            {% endfor %}
 
             {% for deck in lecture.slide_decks %}
                 <details id="presentation-{{ deck.pk }}" class="border rounded p-3 mb-3"
@@ -343,7 +335,7 @@
                         <span class="badge bg-secondary">{{ deck.document.get_status_display }}</span>
                     </summary>
                     <div class="d-flex flex-wrap align-items-center gap-3 my-2">
-                        <a href="{% url 'courses:document_detail' deck.document_id %}">View presentation</a>
+                        <a href="{% url 'courses:document_detail' deck.document_id %}">View presentation{% if course.is_active and deck.document.status == "needs_review" and deck.document.processing_version == "pptx-v1" %} &middot; Improve existing lectures{% endif %}</a>
                         <a href="{% url 'courses:document_download' deck.document_id %}">Download PowerPoint</a>
                     </div>
                     {% for slide in deck.slides.all %}
@@ -355,11 +347,12 @@
                 </details>
             {% endfor %}
 
+            {% if lecture.visible_topics or not lecture.has_merged_notes %}
             <h6>Topics</h6>
 
             <div class="list-group">
 
-                {% for topic in lecture.topics.all %}
+                {% for topic in lecture.visible_topics %}
 
                 <div class="list-group-item" id="topic-{{ topic.pk }}">
 
@@ -401,32 +394,7 @@
 
                         {% if course.is_active %}
 
-                        <div class="d-flex gap-2">
-
-    <a href="{% url 'courses:topic_edit' course.id lecture.id topic.id %}"
-       class="btn btn-sm btn-outline-secondary">
-
-        Edit Topic
-
-    </a>
-
-    <form method="post"
-          action="{% url 'courses:topic_delete' course.id lecture.id topic.id %}">
-
-        {% csrf_token %}
-
-        <button type="submit"
-                class="btn btn-sm btn-danger"
-                data-confirm="Permanently delete this topic?">
-
-            Delete Topic
-
-        </button>
-
-    </form>
-
-</div>
-
+                            {% include "courses/topic_actions.html" %}
                         {% endif %}
 
                     </div>
@@ -444,10 +412,11 @@
                 {% endfor %}
 
             </div>
+            {% endif %}
 
         </div>
 
-    </div>
+    </details>
 
     {% empty %}
 

@@ -6,6 +6,7 @@
         Searchable PDF or English scan ({{ pdf_max_mb }} MB, {{ pdf_max_pages }} pages max). Extracted text is sent to OpenAI.
         {% if has_lectures %}Lecture and topic titles are included to match the handout. Review additions before saving. No new lectures will be created.
         {% else %}New lectures and topics are appended for review.{% endif %}
+        Uploading the same PDF reopens its review or saved copy. Failed processing can be retried.
         {% if queued_uploads %}Refresh this page after upload to check progress.{% endif %}
     </p>
     <div class="d-flex gap-2 flex-wrap">

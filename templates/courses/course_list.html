@@ -119,17 +119,7 @@
                                     </form>
 
                                     {% endif %}
-<<<<<<< HEAD
-                                    <form method="post" action="{% url 'courses:course_delete' course.id %}">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn btn-danger"
-                                                data-confirm="Permanently delete {{ course.code }} and all its materials, including outlines, handouts, presentations, archived files, lectures, topics and processing history? This action cannot be undone.">
-                                            Delete
-                                        </button>
-                                    </form>
-=======
                                     <a class="btn btn-danger" href="{% url 'courses:course_delete' course.id %}">Delete</a>
->>>>>>> agents/1-add-back-button-on-almost-every-screen
                                 </div>
                             </td>
                             <td class="text-center">{{ course.enrollment_count }}</td>

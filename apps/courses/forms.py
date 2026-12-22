@@ -185,18 +185,11 @@ class PowerPointUploadForm(forms.Form):
         label="Lecture Number",
         required=False,
         min_value=1,
-<<<<<<< HEAD
         max_value=2147483647,
         widget=forms.NumberInput(
             attrs={
                 "class": "form-control",
                 "placeholder": "e.g. 5"
-=======
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "Leave blank for automatic matching"
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             }
         )
     )
@@ -206,11 +199,7 @@ class PowerPointUploadForm(forms.Form):
         widget=forms.ClearableFileInput(
             attrs={
                 "class": "form-control",
-<<<<<<< HEAD
                 "accept": ".ppt,.pptx"
-=======
-                "accept": ".pptx"
->>>>>>> agents/1-add-back-button-on-almost-every-screen
             }
         )
     )
@@ -244,21 +233,12 @@ class PowerPointUploadForm(forms.Form):
         if courses is not None:
 
             self.fields["course"].queryset = courses
-<<<<<<< HEAD
 
-=======
->>>>>>> agents/1-add-back-button-on-almost-every-screen
     def clean_presentation(self):
 
         file = self.cleaned_data["presentation"]
 
-        course = self.cleaned_data.get("course")
-
-        self.pptx_result = validate_pptx(
-            file,
-            course=course
-        )
-
+        self.pptx_result = validate_pptx(file)
         return file
 
     def clean(self):
@@ -267,7 +247,6 @@ class PowerPointUploadForm(forms.Form):
 
         course = cleaned_data.get("course")
 
-<<<<<<< HEAD
         lecture_number = cleaned_data.get("lecture_number")
         presentation = cleaned_data.get("presentation")
         if presentation and "lecture_number" not in self.errors:
@@ -277,19 +256,23 @@ class PowerPointUploadForm(forms.Form):
                     Path(presentation.name).stem, re.IGNORECASE,
                 )
             }
+            # A reused deck can still carry the original lecture number in its name.
+            # An explicit destination takes precedence for a known file.
+            known = course and course.documents.filter(
+                document_type="pptx", file_hash=self.pptx_result["file_hash"],
+            )
             if not lecture_number:
+                if course and known.filter(lecture_presentation__lecture__course=course).exists():
+                    return cleaned_data
+                if not numbers and course and (course.lectures.count() > 1 or known.exists()):
+                    return cleaned_data
                 if len(numbers) != 1 or 0 in numbers:
                     self.add_error("lecture_number", "Enter the lecture number for this presentation.")
                     return cleaned_data
                 lecture_number = cleaned_data["lecture_number"] = numbers.pop()
-            elif len(numbers) == 1 and lecture_number not in numbers:
+            elif len(numbers) == 1 and lecture_number not in numbers and course and not known.exists():
                 self.add_error("lecture_number", "The file name indicates a different lecture. Check the number or rename the file.")
                 return cleaned_data
-=======
-        lecture_number = cleaned_data.get(
-            "lecture_number"
-        )
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
         confirm_create = cleaned_data.get(
             "confirm_create_lecture"
@@ -299,12 +282,6 @@ class PowerPointUploadForm(forms.Form):
             "lecture_title"
         )
 
-<<<<<<< HEAD
-=======
-        if course and lecture_number is None and not course.lectures.exists():
-            self.add_error("lecture_number", "Enter a lecture number to create the first lecture.")
-
->>>>>>> agents/1-add-back-button-on-almost-every-screen
         if course and lecture_number:
 
             self.lecture_exists = Lecture.objects.filter(
@@ -313,12 +290,9 @@ class PowerPointUploadForm(forms.Form):
             ).exists()
 
             if not self.lecture_exists:
-<<<<<<< HEAD
-=======
                 if course.lectures.exists():
-                    self.add_error("lecture_number", "Select an existing lecture number from this course.")
+                    self.add_error("lecture_number", "Select an existing lecture number or add the lecture to the course first.")
                     return cleaned_data
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
                 if not confirm_create:
 

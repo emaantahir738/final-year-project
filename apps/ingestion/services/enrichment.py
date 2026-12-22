@@ -182,6 +182,17 @@ def apply_proposals(course, proposals):
         lecture = lectures.get(change["id"])
         if not lecture or lecture.title != change["title"]:
             raise ValidationError(stale)
+        if "examples" in change:
+            if lecture.number != change["number"]:
+                raise ValidationError(stale)
+            existing_keys = {(item["paper_hash"], item["question"]) for item in lecture.solved_examples}
+            for example in change["examples"]:
+                require_english([example["steps"], example["answer"]])
+                if (example["paper_hash"], example["question"]) not in existing_keys:
+                    lecture.solved_examples.append(example)
+            lecture.updated_at = timezone.now()
+            summaries.append(lecture)
+            continue
         if "original" in change:
             if change["original"] != lesson_source(lecture, existing[lecture.pk].values()):
                 raise ValidationError(stale)
@@ -213,6 +224,6 @@ def apply_proposals(course, proposals):
                 updates.append(topic)
             else:
                 raise ValidationError(stale)
-    course.lectures.bulk_update(summaries, ["description", "updated_at"])
+    course.lectures.bulk_update(summaries, ["description", "solved_examples", "updated_at"])
     Topic.objects.bulk_update(updates, ["description", "updated_at"])
     Topic.objects.bulk_create(additions, batch_size=200)

@@ -39,7 +39,7 @@ class HandoutTests(AccountTestCase):
         }])
 
     @patch("apps.ingestion.services.handouts.BATCH_SIZE", 25)
-    def test_all_pages_generate_and_duplicate_is_rejected(self):
+    def test_all_pages_generate_and_duplicate_reopens_review(self):
         upload = handout()
         response = self.client.post(self.url, {"handout": upload}, follow=True)
         self.assertContains(response, "Ready for review: 1 lecture and 1 topic.")
@@ -51,9 +51,75 @@ class HandoutTests(AccountTestCase):
         self.assertEqual(lecture.topics.get().title, "For")
         self.assertFalse(lecture.is_verified)
         self.assertEqual(self.course.documents.get().total_pages, 2)
+        document = self.course.documents.get()
         upload.seek(0)
         self.parse.reset_mock()
-        self.client.post(self.url, {"handout": upload})
+        with self.settings(OPENAI_API_KEY=""):
+            repeat = self.client.post(self.url, {"handout": SimpleUploadedFile("renamed.pdf", upload.read())})
+        self.assertEqual(repeat.url, reverse("courses:course_detail", args=[self.course.pk]) + f"#review-{document.pk}")
+        self.assertEqual(document.processing_jobs.count(), 1)
+        self.assertEqual(self.course.lectures.count(), 1)
+        self.parse.assert_not_called()
+
+    @override_settings(HANDOUT_QUEUE=True, HANDOUTS_PER_DAY=1)
+    def test_repeat_while_queued_and_after_approval_reuses_file_and_job(self):
+        data = handout().read()
+        def submit():
+            return self.client.post(self.url, {"handout": SimpleUploadedFile("copy.pdf", data)})
+
+        submit()
+        document = self.course.documents.get()
+        url = reverse("courses:document_detail", args=[document.pk])
+        self.assertRedirects(submit(), url)
+        call_command("process_handouts", once=True)
+        self.client.post(reverse("courses:approve_handout", args=[self.course.pk, document.pk]))
+        self.client.post(reverse("courses:document_archive", args=[document.pk]))
+        document.refresh_from_db()
+        self.assertEqual(document.status, Document.Status.ARCHIVED)
+        self.assertRedirects(submit(), url)
+        self.assertRedirects(submit(), url)
+        document.refresh_from_db()
+        self.assertEqual(document.status, Document.Status.READY)
+        self.assertEqual(document.approved_by, self.course.created_by)
+        self.assertEqual(self.course.documents.count(), 1)
+        self.assertEqual(document.processing_jobs.count(), 1)
+        self.parse.assert_called_once()
+
+    def test_library_handout_survives_failed_generation_and_retries(self):
+        data = handout().read()
+        def upload_library(name):
+            return self.client.post(reverse("courses:material_upload"), {
+                "course": self.course.pk, "document_type": "handout", "file": SimpleUploadedFile(name, data),
+            })
+
+        first = upload_library("source.pdf")
+        self.assertEqual(first.status_code, 302)
+        self.assertEqual(upload_library("renamed.pdf").url, first.url)
+        self.parse.assert_not_called()
+        document = self.course.documents.get()
+        stored_path = document.file.name
+        self.parse.side_effect = OpenAIError("unavailable")
+        self.client.post(self.url, {"handout": SimpleUploadedFile("source.pdf", data)})
+        document.refresh_from_db()
+        self.assertEqual(document.status, Document.Status.FAILED)
+        self.parse.side_effect = None
+        self.client.post(self.url, {"handout": SimpleUploadedFile("retry.pdf", data)})
+        document.refresh_from_db()
+        self.assertEqual(document.status, Document.Status.NEEDS_REVIEW)
+        self.assertEqual(document.file.name, stored_path)
+        self.assertEqual(document.processing_jobs.count(), 2)
+        self.assertEqual(self.course.documents.count(), 1)
+        self.assertEqual(self.course.lectures.count(), 1)
+
+    def test_handout_upload_does_not_reclassify_existing_outline(self):
+        data = handout().read()
+        self.client.post(reverse("courses:material_upload"), {
+            "course": self.course.pk, "document_type": "outline", "file": SimpleUploadedFile("outline.pdf", data),
+        })
+        response = self.client.post(self.url, {"handout": SimpleUploadedFile("notes.pdf", data)})
+        document = self.course.documents.get()
+        self.assertRedirects(response, reverse("courses:document_detail", args=[document.pk]))
+        self.assertEqual(document.document_type, Document.DocumentType.OUTLINE)
         self.parse.assert_not_called()
 
     def test_existing_handout_lecture_is_enriched_without_outline_history(self):

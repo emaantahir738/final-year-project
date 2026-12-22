@@ -88,9 +88,9 @@ Settings load the local `.env`; process environment variables take precedence. S
 In an activated environment, run:
 
 ```bash
-python manage.py create_superuser --username mumtaz_admin --first-name Muhammad --last-name Mumtaz --email admin@example.org
-python manage.py create_student --username mumtaz_student --first-name Muhammad --last-name Mumtaz --email student@example.org
-python manage.py create_teacher --username mumtaz_teacher --first-name Muhammad --last-name Mumtaz --email tutor@example.org
+python manage.py create_superuser --username eman_admin --first-name Eman --last-name Tahir --email admin@example.org
+python manage.py create_student --username eman_student --first-name Eman --last-name Tahir --email student@example.org
+python manage.py create_teacher --username eman_teacher --first-name Eman --last-name Tahir --email tutor@example.org
 ```
 
 All three commands accept the same optional flags. Django's built-in `createsuperuser` remains available. Use a secure interactive terminal for the password prompts. Sign in to <https://127.0.0.1:8000/admin/> as the superuser. No default accounts or passwords are installed.
@@ -126,7 +126,11 @@ course are preserved. **Cancel** returns to the course list without making chang
 
 Run `python manage.py migrate` after updating. Open **Teacher Dashboard â†’ Course Material Management** to search, filter, upload, preview and download private PDFs. The **Course materials** shortcut on a course preselects that course. Teachers manage their own courses and superusers can manage all courses.
 
-Library uploads are private and do not automatically contact OpenAI. Use **Upload handout** on the course page for immediate generation or review the options below for stored material. Both workflows share private storage, validation, the daily upload allowance and a per-course SHA-256 duplicate check.
+**Past papers** are processed on upload when the course has lectures and an OpenAI API key is configured. Extracted exam text and the lecture and topic titles are sent to OpenAI. Only upload exams you have permission to share. Check the original questions, source pages, lecture matches, steps and answers before choosing **Approve solved examples**. Approved examples stay with the lectures when notes are edited or slides are merged. If you uploaded a paper before creating lectures, open the paper and select **Generate solved examples** afterward.
+
+Other library uploads stay private and do not automatically contact OpenAI. Use **Upload handout** on the course page for immediate generation or review the options below for stored material. Both workflows share private storage, validation, the daily upload allowance and a per-course SHA-256 duplicate check.
+
+Uploading the same handout again, even under another name, reopens its saved copy or pending review. An archived handout is restored. Reopening a PDF does not use another upload allowance or start another job. The course form can process a library handout for the first time or retry a failed job using the stored file. A PDF saved as another material type keeps that type.
 
 Open **View** to archive a material. Restore returns it to its earlier status. For finished
 materials, archive before confirming permanent deletion. For queued or running work,
@@ -190,7 +194,6 @@ After a successful run with no unreadable pages, the app saves the generated dra
 Repeat runs reuse it without another OpenAI call when the PDF, course title, model, prompt and
 processing version match. Runs without a matching draft can incur charges.
 
-<<<<<<< HEAD
 For numbered outlines, each set of notes is keyed by lecture number. Titles and order come from
 the PDF. Incomplete groups are retried in smaller groups within the configured batch limit.
 Only a complete draft is saved. Other lectures are matched by normalized title within the course and topics by normalized title within
@@ -199,16 +202,14 @@ or paraphrased titles can still appear as new items. Approved descriptions are p
 lectures match, resolve the ambiguous titles before retrying. Review the linked additions, including
 any examples inferred from headings, tick the review checkbox and select **Approve outline content**. Approval applies only
 to that run's additions. Existing structured draft history remains available from the source material.
-=======
-The outline defines the lecture list and order. Numbered tables with lecture titles and
-start pages are checked for completeness and processed in groups of up to six lectures.
-For example, a 45-lecture table takes eight generation requests on its first run.
+
+Locally prepared numbered outlines are processed in groups of up to eight lectures.
+Other recognized lecture tables are checked for completeness and processed in groups of up to six.
 If the course already has a different structure, review the proposed lecture titles,
 existing content matches and topic placements. **Approve outline and reorganize lectures**
 applies the new order and merges overlapping entries. **Discard plan** keeps the current
 course unchanged. Changes to lecture or topic content during review require a fresh plan.
 If the lecture list already matches, only supplementary notes and topics are proposed.
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 ## Improving existing lectures
 

@@ -1,0 +1,15 @@
+{% for example in examples %}
+    <article class="border rounded p-3 my-3 text-break">
+        <p class="small text-muted mb-2">{{ example.paper }} &middot; Page {{ example.page }}</p>
+        <h5 class="h6 fw-bold">Question {{ forloop.counter }}</h5>
+        <div class="mb-3" style="white-space: pre-wrap">{{ example.question }}</div>
+        <h6 class="fw-bold">Worked solution</h6>
+        <ol>
+            {% for step in example.steps %}<li class="mb-2" style="white-space: pre-wrap">{{ step }}</li>{% endfor %}
+        </ol>
+        <div class="border-start border-3 border-success ps-3">
+            <strong>Final answer</strong>
+            <div style="white-space: pre-wrap">{{ example.answer }}</div>
+        </div>
+    </article>
+{% endfor %}

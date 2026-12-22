@@ -1,10 +1,6 @@
-<<<<<<< HEAD
-from unittest.mock import Mock, patch
-=======
 import json
 from io import BytesIO
 from unittest.mock import AsyncMock, Mock, patch
->>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 import pymupdf
 from django.core.files.storage import InMemoryStorage
@@ -63,7 +59,6 @@ class OutlineGenerationTests(AccountTestCase):
             ]},
         ])
 
-<<<<<<< HEAD
     @override_settings(OPENAI_API_KEY="")
     def test_numbered_upload_and_delete_before_approval(self):
         response = self.client.post(self.outlines, {"file": numbered_pdf()}, follow=True)
@@ -263,8 +258,6 @@ class OutlineGenerationTests(AccountTestCase):
         self.assertEqual(doc.status, Document.Status.UPLOADED)
         self.assertEqual(self.course.lectures.get().title, "Teacher lecture")
 
-    def test_missing_only_and_scoped_approval(self):
-=======
     def test_retry_mixed_topic_and_save_only_english(self):
         english = self.parse.return_value.output_parsed
         mixed = english.model_copy(deep=True)
@@ -322,7 +315,6 @@ class OutlineGenerationTests(AccountTestCase):
         self.assertEqual(list(self.course.lectures.values_list("title", flat=True)), ["Loops", "Lists"])
 
     def test_first_outline_and_scoped_approval(self):
->>>>>>> agents/1-add-back-button-on-almost-every-screen
         for url in (self.outlines, reverse("courses:document_detail", args=[self.doc.pk])):
             self.assertContains(self.client.get(url), "Create Content from Outline")
         result = self.client.post(self.generate)
@@ -669,6 +661,8 @@ class OutlineGenerationTests(AccountTestCase):
     def test_merge_rewrites_only_selected_lecture_after_review(self):
         lecture, doc, response = self.merge_slides()
         self.assertContains(response, "Approve merged lecture")
+        self.assertContains(response, "Count iterations.")
+        self.assertContains(response, "Counting from one to five")
         payload = json.loads(self.parse.call_args.kwargs["input"])
         self.assertIn("Counting from one to five", payload["slides"])
         self.assertEqual(payload["lecture"]["notes"], lecture.description)
@@ -679,6 +673,18 @@ class OutlineGenerationTests(AccountTestCase):
                                     {"job": doc.processing_jobs.get().pk, "reviewed": "yes"}, follow=True)
         self.assertContains(response, '<h4 class="h5 fw-bold">Worked example</h4>', html=True)
         self.assertContains(response, "<li>Explain repetition.</li>", html=True)
+        self.assertContains(response, "Lecture sources")
+        self.assertContains(response, "How many times will the loop run?", count=1)
+        self.assertNotContains(response, "Count iterations.")
+        self.assertNotContains(response, "Counting from one to five")
+        self.assertContains(response, reverse("courses:document_detail", args=[doc.pk]))
+        topic = lecture.topics.get(title="For")
+        self.assertContains(response, reverse("courses:topic_edit", args=[self.course.pk, lecture.pk, topic.pk]))
+        topic.description = "An additional teacher example."
+        topic.save()
+        updated = self.client.get(self.detail)
+        self.assertContains(updated, topic.description, count=1)
+        self.assertNotContains(updated, "Repeat while a condition holds.")
         lecture.refresh_from_db()
         self.assertTrue(lecture.description.startswith("## Overview"))
         self.assertEqual(lecture.topics.count(), 2)

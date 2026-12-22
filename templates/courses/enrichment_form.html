@@ -1,4 +1,17 @@
-{% if can_enrich %}
+{% if document.document_type == "past_paper" %}
+    {% if document.error_message %}<p>{{ document.error_message }}</p>{% endif %}
+    {% if can_enrich %}
+        <form method="post" class="my-3" action="{% url 'courses:enrich_lectures' document.pk %}">
+            {% csrf_token %}
+            <p>Send exam text and lecture and topic titles to OpenAI for step-by-step solutions. API charges may apply.</p>
+            <button class="btn btn-primary">Generate solved examples</button>
+        </form>
+    {% elif document.status == "needs_review" %}
+        <a href="{% url 'courses:course_detail' document.course_id %}#review-{{ document.pk }}">Review solved examples</a>
+    {% elif document.status == "uploaded" and document.course.is_active %}
+        <p>Add lectures to this course before generating solved examples.</p>
+    {% endif %}
+{% elif can_enrich %}
     <form class="my-3" method="post" action="{% url 'courses:enrich_lectures' document.pk %}">
         {% csrf_token %}
         {% if presentation %}

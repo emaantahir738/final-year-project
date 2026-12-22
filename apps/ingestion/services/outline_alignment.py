@@ -143,6 +143,9 @@ def apply_plan(course, plan):
     for row in rows:
         if row["sources"]:
             lecture = existing[row["sources"][0]["id"]]
+            lecture.solved_examples = [
+                example for source in row["sources"] for example in existing[source["id"]].solved_examples
+            ]
             updated.append(lecture)
         else:
             lecture = Lecture(course=course, discovery_source=Lecture.DiscoverySource.INFERRED)
@@ -152,7 +155,7 @@ def apply_plan(course, plan):
         lecture.from_outline = lecture.is_verified = True
         lecture.updated_at = now
         ordered.append(lecture)
-    Lecture.objects.bulk_update(updated, ["number", "title", "description", "from_outline", "is_verified", "updated_at"])
+    Lecture.objects.bulk_update(updated, ["number", "title", "description", "solved_examples", "from_outline", "is_verified", "updated_at"])
     Lecture.objects.bulk_create(created, batch_size=200)
 
     moved, added, redundant = [], [], []

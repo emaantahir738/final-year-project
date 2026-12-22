@@ -4,6 +4,7 @@ from time import monotonic, sleep
 from uuid import uuid4
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections, connection, transaction
 from django.db.models import Q
@@ -73,6 +74,8 @@ class Command(BaseCommand):
                     logger.info("Handout job %s cancelled", job.pk)
                 except UnreadableHandout as error:
                     fail(job, error.messages[0])
+                except ValidationError as error:
+                    fail(job, error.messages[0] if job.document.document_type == Document.DocumentType.PAST_PAPER else None)
                 except Exception as error:
                     logger.error("Handout job %s failed (%s)", job.pk, type(error).__name__)
                     fail(job)
