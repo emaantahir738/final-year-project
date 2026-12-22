@@ -118,11 +118,40 @@ Local development uses HTTPS and SQLite. See [release checks and deployment inst
 The system is intended to support academic learning and examination preparation. Past-paper analysis provides guidance based on historical patterns and does not predict or guarantee future examination questions.
 ## Course Material Management
 
+In **Course Management**, select **Delete** to review the course name and the number of
+lectures and materials. **Yes, delete course** permanently removes the course, enrollments,
+lectures, topics, materials (including archived files), mapping history and processing jobs.
+It also stops pending and running work. User accounts and files still referenced by another
+course are preserved. **Cancel** returns to the course list without making changes.
+
 Run `python manage.py migrate` after updating. Open **Teacher Dashboard â†’ Course Material Management** to search, filter, upload, preview and download private PDFs. The **Course materials** shortcut on a course preselects that course. Teachers manage their own courses and superusers can manage all courses.
 
-Library uploads are storage-only. For AI extraction, use **Upload handout** on the course page instead. Both workflows share the same private storage, validation, daily upload allowance and per-course SHA-256 duplicate check. Renaming or archiving a file does not make it eligible for another upload to the same course.
+Library uploads are private and do not automatically contact OpenAI. Use **Upload handout** on the course page for immediate generation or review the options below for stored material. Both workflows share private storage, validation, the daily upload allowance and a per-course SHA-256 duplicate check.
 
-Open **View** to archive a material. Restore returns it to its earlier status. Permanent deletion requires archival and explicit confirmation. Active processing jobs and protected mapping history prevent deletion. The PDF is removed after database commit, while existing lectures and topics remain. Keep `data/private_media` outside publicly served directories.
+Open **View** to archive a material. Restore returns it to its earlier status. For finished
+materials, archive before confirming permanent deletion. For queued or running work,
+choose **Delete** and confirm **Stop processing and delete**. If the upload tab is waiting,
+open Course Material Management in a second tab. Protected mapping history still prevents
+deletion. A successful deletion removes the job and deletes the file after the database
+commit. Existing lectures and topics remain.
+
+Workers check for cancellation between OCR pages and every half second while waiting
+for an AI response. A page already being scanned may finish. Cancelling the local
+request cannot guarantee that a provider stops work or waives charges for text
+already sent. Keep `data/private_media` outside publicly served directories.
+
+## Lecture MCQs
+
+Open **MCQ Generation** on the teacher dashboard and choose an active course and lecture.
+Use lecture notes and topics alone, or upload a **Past Paper** PDF for the same course
+and select it to guide the difficulty and style of new questions. Both modes use the
+lecture as the subject. Generation sends the lecture, existing question stems and any
+selected exam text to OpenAI after confirmation. Set `OPENAI_API_KEY` on the server.
+The daily request limit per teacher defaults to 60 (`MCQ_REQUESTS_PER_DAY`).
+
+Each lecture holds up to 20 questions across both modes, including pending drafts.
+Review the four options, correct answer and explanation before approving. Delete
+unwanted questions to free space. The bank and answers are teacher-only.
 
 Choosing **Delete** on the course list permanently removes the entire course, including
 its outlines, handouts, presentations, archived materials, processing history, lectures
@@ -143,7 +172,7 @@ its slide section from the lecture. Images are not transcribed. Uploads use loca
 
 ## Course outline PDFs
 
-Open **Course Management > Outline** to view the course's outline PDFs or upload one.
+Open a course in **Course Management** and follow its outline link to view or upload outline PDFs.
 Alternatively, choose **Course Material Management > Upload material > Outline** and select a PDF.
 The file is stored privately with the same validation, duplicate checks and access rules as other materials.
 Uploading a searchable outline with a numbered lecture table creates basic lectures, reading
@@ -161,6 +190,7 @@ After a successful run with no unreadable pages, the app saves the generated dra
 Repeat runs reuse it without another OpenAI call when the PDF, course title, model, prompt and
 processing version match. Runs without a matching draft can incur charges.
 
+<<<<<<< HEAD
 For numbered outlines, each set of notes is keyed by lecture number. Titles and order come from
 the PDF. Incomplete groups are retried in smaller groups within the configured batch limit.
 Only a complete draft is saved. Other lectures are matched by normalized title within the course and topics by normalized title within
@@ -169,8 +199,43 @@ or paraphrased titles can still appear as new items. Approved descriptions are p
 lectures match, resolve the ambiguous titles before retrying. Review the linked additions, including
 any examples inferred from headings, tick the review checkbox and select **Approve outline content**. Approval applies only
 to that run's additions. Existing structured draft history remains available from the source material.
+=======
+The outline defines the lecture list and order. Numbered tables with lecture titles and
+start pages are checked for completeness and processed in groups of up to six lectures.
+For example, a 45-lecture table takes eight generation requests on its first run.
+If the course already has a different structure, review the proposed lecture titles,
+existing content matches and topic placements. **Approve outline and reorganize lectures**
+applies the new order and merges overlapping entries. **Discard plan** keeps the current
+course unchanged. Changes to lecture or topic content during review require a fresh plan.
+If the lecture list already matches, only supplementary notes and topics are proposed.
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
-## Handout import
+## Improving existing lectures
+
+Choose **Add slides** on a lecture, then **Upload and merge into lecture**.
+For a saved presentation, open it and choose **Merge into lecture**. This sends the
+selected lecture's notes, topic explanations and extracted slide text to OpenAI.
+Review the draft and compare it with the previous notes. **Approve merged lecture**
+replaces only that lecture's description, preserving the topic records and source deck.
+If someone edits the source notes during review, discard the draft and merge again.
+**Upload only** stores the presentation without an AI request.
+
+Once the course has any lectures, including manually entered or handout-generated ones, use **Improve existing lectures**
+on the course handout form or open a stored PDF or presentation and select the same action.
+The app sends extracted text and the full numbered catalogue of lecture and topic titles to
+OpenAI. Leave a presentation's lecture number blank for automatic selection or specify a
+preferred lecture. Slides can also match other lectures. The review covers the whole course,
+including lectures on other pages. If a generated section lacks a unique lecture match,
+the app compares each topic with existing titles and notes locally using TF-IDF cosine
+similarity. Review the proposed destinations before approval. Inspect the original
+document for missing details and check any unreadable pages or slides reported by the app.
+
+Review the suggestions on the course page. **Approve improvements** appends notes to
+existing text and adds relevant new topics. **Discard suggestions** keeps the upload
+without changing lectures. To expand the catalogue itself, add a lecture manually or import
+a revised outline.
+
+## Handout import into an empty course
 
 Install requirements, set `OPENAI_API_KEY` in the server's local `.env`, and restart Django.
 Handout generation uses only OpenAI's `gpt-5.4-mini`, with no fallback provider or model.

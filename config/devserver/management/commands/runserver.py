@@ -1,4 +1,5 @@
 """Serve local Django development traffic over TLS, including static files."""
+import socket
 import ssl
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
@@ -54,6 +55,10 @@ def local_context(directory):
 
 class LocalHTTPSServer(WSGIServer):
     def server_bind(self):
+        # Windows address reuse can send requests to two different checkouts.
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
         self.base_environ["HTTPS"] = "on"
         self.context = local_context(Path.home() / ".study-assistant" / "tls")

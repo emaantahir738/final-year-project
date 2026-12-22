@@ -4,14 +4,15 @@
     <label for="handout" class="fw-bold mb-1">Upload handout</label>
     <p class="small text-secondary">
         Searchable PDF or English scan ({{ pdf_max_mb }} MB, {{ pdf_max_pages }} pages max). Extracted text is sent to OpenAI.
-        New lectures and topics are appended for review.
+        {% if has_lectures %}Lecture and topic titles are included to match the handout. Review additions before saving. No new lectures will be created.
+        {% else %}New lectures and topics are appended for review.{% endif %}
         {% if queued_uploads %}Refresh this page after upload to check progress.{% endif %}
     </p>
     <div class="d-flex gap-2 flex-wrap">
         <input class="form-control flex-fill w-auto" type="file" name="handout"
                id="handout" accept=".pdf,application/pdf" required>
         <button class="btn btn-primary" type="submit">
-            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Generate lectures and topics
+            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> {% if has_lectures %}Improve existing lectures{% else %}Generate lectures and topics{% endif %}
         </button>
     </div>
 </form>

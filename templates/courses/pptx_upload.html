@@ -9,7 +9,11 @@
     <h1 class="mb-1">Upload PowerPoint Presentation</h1>
 
     <p class="text-secondary mb-0">
+<<<<<<< HEAD
         Add slides to an existing lecture. Its overview and topics will stay intact.
+=======
+        Leave the lecture number blank to match your slides to an existing lecture automatically.
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
     </p>
 
 </header>
@@ -49,7 +53,10 @@
             </label>
 
             {{ form.lecture_number }}
+<<<<<<< HEAD
             <div class="form-text">Leave blank to use a number from a file name like Lecture 5.ppt or Lec05.pptx.</div>
+=======
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
             <div class="text-danger">
                 {{ form.lecture_number.errors }}
@@ -69,7 +76,11 @@
             {{ form.presentation }}
 
             <small class="text-secondary">
+<<<<<<< HEAD
                 PPT or PPTX, up to 25 MB. Slide text will appear in the lecture in presentation order.
+=======
+                Only PPTX files up to 25 MB are allowed.
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
             </small>
 
             <div class="text-danger">
@@ -120,6 +131,7 @@
 
         <!-- Submit Button -->
 
+<<<<<<< HEAD
         <button type="submit" class="btn btn-primary">
 
             <i class="bi bi-upload me-1"
@@ -128,6 +140,14 @@
             Add slides to lecture
 
         </button>
+=======
+        <p>Merge sends the slide text, lecture notes and topics to OpenAI for a structured English draft.
+            Review it before replacing the lecture notes. API charges may apply.</p>
+        <button type="submit" class="btn btn-primary" name="merge" value="yes">
+            Upload and merge into lecture
+        </button>
+        <button type="submit" class="btn btn-outline-primary">Upload only</button>
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
         <!-- Cancel Button -->
 

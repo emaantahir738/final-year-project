@@ -1,23 +1,23 @@
 {% extends "base.html" %}
+{% load lecture_notes %}
+{% block title %}{{ course.code }} · {{ course.title }}{% endblock %}
+{% block back %}{% include 'includes/back_link.html' with route='courses:course_list' label='Back to courses' only %}{% endblock %}
 
 {% block content %}
 
-<div class="container py-4">
+<div class="catalogue">
 
     <div class="d-flex flex-wrap gap-2 mb-3">
 
-        <a href="{% url 'courses:course_list' %}"
-           class="btn btn-sm btn-outline-secondary">
-
-            Back to Courses
-
-        </a>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:document_list' %}?course={{ course.pk }}">
             Course materials
         </a>
         <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:course_outlines' course.pk %}">
             Course outline
         </a>
+        {% if course.is_active %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:course_mcqs' course.pk %}">MCQs</a>
+        {% endif %}
 
     </div>
 
@@ -32,9 +32,9 @@
 
                 <div>
 
-                    <h2>
+                    <h1>
                         {{ course.code }} - {{ course.title }}
-                    </h2>
+                    </h1>
 
                     <p class="text-muted">
                         {{ course.description|default:"No description provided." }}
@@ -80,15 +80,19 @@
     {% for handout in handouts %}
     <section id="review-{{ handout.pk }}" class="card p-3 mb-3" tabindex="-1">
         <strong>{{ handout.original_filename }} &ndash; {{ handout.get_status_display }}</strong>
+        {% if handout.status == "processing" and course.is_active %}
+            <a class="mt-2 btn btn-outline-danger align-self-start" href="{% url 'courses:document_confirm_delete' handout.pk %}">Stop processing and delete</a>
+        {% endif %}
         {% if handout.error_message %}<p>{{ handout.error_message }}</p>{% endif %}
         {% if handout.status == "needs_review" and course.is_active %}
             {% for job in handout.review_jobs %}
                 {% if job.skipped_pages %}
                     <p class="alert alert-warning">
-                        OCR could not read these pages and left them out of the outline:
+                        OCR could not read these pages or slides and left them out:
                         {{ job.skipped_pages|join:", " }}.
                     </p>
                 {% endif %}
+<<<<<<< HEAD
                 {% if job.lecture_ids or job.topic_ids %}
                     {% if job.local_draft %}
                         <p>This draft contains lecture titles and study prompts. Generate OpenAI notes before approval to replace the prompts with explanations and examples.</p>
@@ -100,6 +104,69 @@
                     {% else %}
                         <p>Check the generated explanations and examples before approving these additions.</p>
                     {% endif %}
+=======
+                {% if job.outline_plan %}
+                    <h3 class="h5 mt-3">Review {{ job.outline_plan.rows|length }} outline lectures</h3>
+                    <p>Approval will apply the outline order and titles, merge matching lectures and move existing topics and presentations. Your current course stays unchanged until approval.</p>
+                    {% for row in job.outline_plan.rows %}
+                        <details class="border-top py-2">
+                            <summary>Lecture {{ row.number }} &middot; {{ row.title }}</summary>
+                            {% for source in row.sources %}<p>Includes notes from <strong>{{ source.title }}</strong></p>{% endfor %}
+                            {% if row.uncertain %}<p class="text-warning-emphasis">Check this match carefully. The lecture titles have limited overlap.</p>{% endif %}
+                            <p>{{ row.description|linebreaksbr }}</p>
+                            {% for topic in row.topics %}
+                                <strong>{{ topic.title }}{% if topic.ids %} (existing content){% endif %}</strong>
+                                <p>{{ topic.notes|linebreaksbr }}</p>
+                            {% endfor %}
+                        </details>
+                    {% endfor %}
+                    <form method="post" action="{% url 'courses:approve_handout' course.pk handout.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="job" value="{{ job.pk }}">
+                        <label class="form-check my-2">
+                            <input class="form-check-input" type="checkbox" name="reviewed" value="yes" required>
+                            I have reviewed the outline and placement of existing content.
+                        </label>
+                        <button class="btn btn-primary">Approve outline and reorganize lectures</button>
+                        <button class="btn btn-outline-secondary" name="discard" value="yes" formnovalidate>Discard plan</button>
+                    </form>
+                {% elif job.no_targets %}
+                    <p>Restore or create a lecture before reviewing these suggestions.</p>
+                {% elif job.proposals or job.unassigned %}
+                    {% if job.proposals.0.original %}
+                        <p>Approval replaces the lecture notes with this draft. Your topics and original slides stay intact.</p>
+                    {% else %}
+                        <p>Review the proposed additions. Existing notes will be kept.</p>
+                    {% endif %}
+                    {% for change in job.proposals %}
+                        <h3 class="h5">{% if change.number %}Lecture {{ change.number }} &middot; {% endif %}{{ change.title }}</h3>
+                        {% if change.automatic %}<p class="small text-secondary">Matched by content similarity. Check this placement before approval.</p>{% endif %}
+                        {% if change.weak_matches %}<p class="alert alert-warning">Low similarity or tied matches. Check the placement of {{ change.weak_matches|join:", " }}.</p>{% endif %}
+                        {% if change.original %}
+                            <details class="mb-3"><summary>Compare with previous notes</summary>
+                                {% render_notes change.original.notes %}
+                            </details>
+                        {% endif %}
+                        {% if change.notes %}{% render_notes change.notes %}{% endif %}
+                        {% for topic in change.topics %}
+                            <strong>{{ topic.title }}{% if not topic.id %} (new topic){% endif %}</strong>
+                            <p>{{ topic.notes|linebreaksbr }}</p>
+                        {% endfor %}
+                    {% endfor %}
+                    <form method="post" action="{% url 'courses:approve_handout' course.pk handout.pk %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="job" value="{{ job.pk }}">
+                        {% if job.match_digest %}<input type="hidden" name="match_digest" value="{{ job.match_digest }}">{% endif %}
+                        <label class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="reviewed" value="yes" required>
+                            I have reviewed the proposed lecture changes.
+                        </label>
+                        <button class="btn btn-primary">{% if job.proposals.0.original %}Approve merged lecture{% else %}Approve improvements{% endif %}</button>
+                        <button class="btn btn-outline-secondary" name="discard" value="yes" formnovalidate>Discard suggestions</button>
+                    </form>
+                {% elif job.lecture_ids or job.topic_ids %}
+                    <p>Check the generated explanations and examples before approving these additions.</p>
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
                     <ul>
                     {% for lecture in job.parents %}
                         <li>
@@ -166,9 +233,13 @@
 
         <div class="card-header">
 
+<<<<<<< HEAD
             <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
+=======
+            <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center">
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
-                <div>
+                <div class="lecture-heading">
 
                     <h5 class="mb-1">
 
@@ -202,10 +273,16 @@
 
                 {% if course.is_active %}
 
+<<<<<<< HEAD
                 <div class="d-flex flex-wrap gap-1">
                     <a href="{% url 'courses:pptx_upload' %}?course={{ course.pk }}&amp;lecture_number={{ lecture.number }}"
                        class="btn btn-sm btn-outline-primary">Add slides</a>
 
+=======
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'courses:pptx_upload' %}?course={{ course.pk }}&amp;lecture_number={{ lecture.number }}"
+                       class="btn btn-sm btn-outline-primary">Add slides</a>
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
                     <a href="{% url 'courses:lecture_edit' course.id lecture.id %}"
                        class="btn btn-sm btn-outline-primary">
 
@@ -245,9 +322,16 @@
 
         <div class="card-body">
 
+            {% for deck in lecture.slide_decks %}
+                <p class="small text-break">
+                    <a href="{% url 'courses:document_detail' deck.document_id %}">
+                        {{ deck.document.original_filename }}
+                    </a> &middot; {{ deck.total_slides }} slide{{ deck.total_slides|pluralize }}
+                </p>
+            {% endfor %}
             {% if lecture.description %}
 
-            <p>{{ lecture.description }}</p>
+            {% render_notes lecture.description %}
 
             {% endif %}
 

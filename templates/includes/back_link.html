@@ -1,0 +1,3 @@
+<a class="back-link" href="{% if destination %}{{ destination }}{% else %}{% url route %}{% endif %}">
+  <span aria-hidden="true">&larr;</span> {{ label|default:"Back" }}
+</a>

@@ -3,14 +3,24 @@ import logging
 from django.core.exceptions import ValidationError
 from django.db import transaction, IntegrityError
 from django.utils import timezone
+<<<<<<< HEAD
 
 from apps.courses.models import (
+=======
+from .lecture_matching import LectureMatcher
+
+from apps.courses.models import (
+    Course,
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
     Lecture,
     Document,
     LecturePresentation,
     PresentationSlide,
 )
+<<<<<<< HEAD
 from apps.courses.permissions import managed_courses
+=======
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 
 logger = logging.getLogger(__name__)
@@ -36,7 +46,11 @@ def save_pptx_presentation(
 
             # Check active course
 
+<<<<<<< HEAD
             course = managed_courses(uploaded_by).select_for_update().filter(
+=======
+            course = Course.objects.select_for_update().filter(
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
                 pk=course.pk,
                 is_active=True
             ).first()
@@ -63,14 +77,32 @@ def save_pptx_presentation(
 
             # Check whether lecture exists
 
+<<<<<<< HEAD
             lecture = Lecture.objects.select_for_update().filter(
                 course=course,
                 number=lecture_number
             ).first()
+=======
+            if lecture_number is None:
+                lectures = list(course.lectures.prefetch_related("topics"))
+                if not lectures:
+                    raise ValidationError("Enter a lecture number to create the first lecture.")
+                slides = validation_result["slides"]
+                lecture, _ = LectureMatcher(lectures).match(
+                    slides[0]["text"][:255], " ".join(s["text"] for s in slides),
+                )
+            else:
+                lecture = course.lectures.filter(number=lecture_number).first()
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
             # Create missing lecture
 
             if lecture is None:
+<<<<<<< HEAD
+=======
+                if course.lectures.exists():
+                    raise ValidationError("Select an existing lecture number from this course.")
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
                 if not confirm_create_lecture:
 

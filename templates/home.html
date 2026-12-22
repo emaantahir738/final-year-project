@@ -2,7 +2,7 @@
 {% block content %}
 <section class="intro">
   {% if user.is_authenticated %}
-    <h1>Welcome{% if user.get_full_name %}, {{ user.get_full_name }}{% endif %}</h1>
+    <h1>{% include 'includes/greeting.html' %}</h1>
   {% else %}
     <h1>Exam-Aware<br>Study Assistant</h1>
   {% endif %}

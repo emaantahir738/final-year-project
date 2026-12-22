@@ -5,17 +5,18 @@
     <h1>Delete material</h1>
     <h2 class="h5">{{ document.display_title }}</h2>
     <p class="text-secondary text-break">{{ document.course.code }} &middot; {{ document.original_filename }}</p>
-    {% if busy %}
-        <p>Wait for processing to finish before deleting this material.</p>
-        <a href="{{ cancel_url }}">Return to materials</a>
-    {% elif document.status == "archived" %}
-        <p>Deleting this PDF permanently removes its outline versions and processing history. Lectures and topics stay in the course.</p>
+    {% if busy or document.status == "archived" %}
+        {% if busy %}
+            <p>This cancels queued or running work and permanently deletes the material and its processing history. Existing lectures and topics stay in the course.</p>
+        {% else %}
+            <p>Deleting this material permanently removes its outline versions and processing history. Lectures and topics stay in the course.</p>
+        {% endif %}
         <form method="post" action="{% url 'courses:document_delete' document.pk %}">
             {% csrf_token %}
             <label><input type="checkbox" name="confirm" value="delete" required> I understand this cannot be undone.</label>
             <div class="actions">
-                <button class="btn btn-danger">Delete permanently</button>
-                <a href="{{ cancel_url }}">Keep archived</a>
+                <button class="btn btn-danger">{% if busy %}Stop processing and delete{% else %}Delete permanently{% endif %}</button>
+                <a href="{{ cancel_url }}">{% if busy %}Cancel{% else %}Keep archived{% endif %}</a>
             </div>
         </form>
     {% else %}

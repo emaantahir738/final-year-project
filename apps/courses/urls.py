@@ -1,12 +1,16 @@
 from django.urls import path
 
-from . import materials, outlines, views
+from . import materials, mcqs, outlines, views
 
 
 app_name = "courses"
 
 
 urlpatterns = [
+    path("mcqs/", mcqs.bank, name="mcqs"),
+    path("<int:course_id>/mcqs/", mcqs.bank, name="course_mcqs"),
+    path("<int:course_id>/mcqs/<int:lecture_id>/", mcqs.bank, name="lecture_mcqs"),
+    path("mcqs/<int:pk>/review/", mcqs.review, name="review_mcq"),
     path("materials/<int:pk>/create-content/", views.create_outline_content, name="create_outline_content"),
     path("<int:course_id>/outlines/", outlines.course_outlines, name="course_outlines"),
     path("materials/<int:pk>/outlines/", outlines.workspace, name="outlines"),
@@ -20,6 +24,7 @@ urlpatterns = [
     name="pptx_upload"
 ),
     path("materials/<int:pk>/", materials.detail, name="document_detail"),
+    path("materials/<int:pk>/enrich/", views.enrich_lectures, name="enrich_lectures"),
     path("materials/<int:pk>/preview/", materials.serve, name="document_preview"),
     path("materials/<int:pk>/download/", materials.serve, {"download": True}, name="document_download"),
     path("materials/<int:pk>/archive/", materials.archive, name="document_archive"),

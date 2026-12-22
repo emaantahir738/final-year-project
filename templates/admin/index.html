@@ -1,0 +1,7 @@
+{% extends "admin/index.html" %}
+{% block welcome-msg %}{% include 'includes/greeting.html' %}{% endblock %}
+{% block nav-breadcrumbs %}
+  <nav aria-label="Breadcrumbs" class="breadcrumbs">
+    {% include 'includes/back_link.html' with route='home' label='Back to home' only %}
+  </nav>
+{% endblock %}

@@ -26,10 +26,17 @@ from apps.accounts.limits import retry_after
 from apps.accounts.models import UserProfile
 from apps.ingestion.models import MappingRevision, ProcessingJob
 from apps.ingestion.services.handouts import (
-    GENERATION_VERSIONS, OUTLINE_VERSION, fail, import_handout, process_pdf_job, start_outline_job,
+    GENERATION_VERSIONS, OUTLINE_VERSION, ENRICH_VERSION, JobCancelled, fail, import_handout, process_pdf_job, start_material_job,
 )
+from apps.ingestion.services.enrichment import apply_proposals, proposal_digest, review_proposals
+from apps.ingestion.services.english import require_english
+from apps.ingestion.services.outline_alignment import apply_plan
 from .duplication import copy_course, suggested_code
+<<<<<<< HEAD
 from .materials import remove_private_files
+=======
+from .materials import remove_private_file
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 from .forms import (
     CourseForm,
     LectureForm,
@@ -119,6 +126,7 @@ def handout_form_context(course):
     return {
         "course": course,
         "queued_uploads": settings.HANDOUT_QUEUE,
+        "has_lectures": course.lectures.exists(),
         "pdf_max_mb": settings.PDF_MAX_SIZE_MB,
         "pdf_max_pages": settings.PDF_MAX_PAGES,
     }
@@ -139,6 +147,12 @@ def prepare_reviews(course, handouts, page):
         return
     required = set()
     for job in jobs:
+        if job.unassigned:
+            if page.paginator.count:
+                job.proposals = review_proposals(course, job.proposals, job.unassigned)
+                job.match_digest = proposal_digest(job.proposals)
+            else:
+                job.no_targets = True
         job.lecture_ids = set(job.lecture_ids or [])
         job.topic_ids = set(job.topic_ids or [])
         job.parents = job.lecture_ids.union(job.affected_ids or [])
@@ -178,7 +192,13 @@ def course_detail(request, course_id):
     ).select_related("document").prefetch_related("slides").order_by("created_at", "pk")
     lectures = Paginator(course.lectures.order_by("number").prefetch_related(
         Prefetch("topics", queryset=Topic.objects.order_by("lecture_id", "sequence", "pk")),
+<<<<<<< HEAD
         Prefetch("presentations", queryset=decks, to_attr="slide_decks"),
+=======
+        Prefetch("presentations", queryset=LecturePresentation.objects.select_related("document").filter(
+            document__course=course,
+        ).exclude(document__status=Document.Status.ARCHIVED), to_attr="slide_decks"),
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
     ), LECTURES_PER_PAGE).get_page(request.GET.get("page"))
     handouts = course.documents.filter(processing_version__in=GENERATION_VERSIONS).exclude(
         status__in=["ready", "archived"]
@@ -192,7 +212,13 @@ def course_detail(request, course_id):
                 affected_ids=F("processing_report__affected_ids"),
                 topic_ids=F("processing_report__topic_ids"),
                 skipped_pages=F("processing_report__skipped_pages"),
+<<<<<<< HEAD
                 local_draft=F("processing_report__local"),
+=======
+                proposals=F("processing_report__proposals"),
+                outline_plan=F("processing_report__outline_plan"),
+                unassigned=F("processing_report__unassigned"),
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
             ).order_by("-pk")[:1], to_attr="review_jobs",
         ))
         prepare_reviews(course, handouts, lectures)
@@ -220,6 +246,8 @@ def upload_handout(request, course_id):
         return redirect("courses:course_detail", course_id=course.pk)
     try:
         result = import_handout(course, request.user, request.FILES.get("handout"))
+    except JobCancelled:
+        messages.info(request, "Processing was cancelled.")
     except ValidationError as error:
         messages.error(request, error.messages[0])
     except RateLimitError as error:
@@ -238,7 +266,13 @@ def upload_handout(request, course_id):
         if result is None:
             messages.success(request, "Handout queued. Refresh this page to check progress.")
             return redirect("courses:course_detail", course_id=course.pk)
-        lectures, topics = result
+        if result.get("proposals") or result.get("unassigned"):
+            messages.success(request, "Proposed improvements are ready for review. No new lectures were created.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        if "proposals" in result:
+            messages.info(request, "The notes already cover this material. No changes made.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        lectures, topics = len(result["lecture_ids"]), len(result["topic_ids"])
         messages.success(request, f"Ready for review: {lectures} lecture{'s' if lectures != 1 else ''} and {topics} topic{'s' if topics != 1 else ''}.")
     return redirect("courses:course_detail", course_id=course.pk)
 
@@ -246,11 +280,23 @@ def upload_handout(request, course_id):
 @login_required
 @require_POST
 def create_outline_content(request, pk):
+    return generate_material(request, pk, enrich=False)
+
+
+@login_required
+@require_POST
+def enrich_lectures(request, pk):
+    return generate_material(request, pk, enrich=True)
+
+
+def generate_material(request, pk, *, enrich):
+    documents = Document.objects.filter(course__in=managed_courses(request.user))
+    outline = {"document_type": Document.DocumentType.OUTLINE}
     document = get_object_or_404(
-        Document.objects.filter(course__in=managed_courses(request.user)),
-        pk=pk, document_type=Document.DocumentType.OUTLINE,
+        documents.exclude(**outline) if enrich else documents.filter(**outline), pk=pk,
     )
     require_active_course(document.course)
+<<<<<<< HEAD
     return generate_outline_response(request, document)
 
 
@@ -259,30 +305,46 @@ def generate_outline_response(request, document):
     back = reverse("courses:course_outlines", args=[document.course_id])
     if retry_after("outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
         messages.error(request, "Daily outline generation limit reached. Please try again tomorrow.")
+=======
+    back = reverse("courses:document_detail", args=[pk]) if enrich else reverse("courses:course_outlines", args=[document.course_id])
+    if retry_after("uploads" if enrich else "outline-generation", request.user.pk, settings.HANDOUTS_PER_DAY, 86400):
+        messages.error(request, "Daily generation limit reached. Please try again tomorrow.")
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
         return redirect(back)
     try:
-        job = start_outline_job(pk, request.user)
+        job = start_material_job(pk, request.user, enrich=enrich, merge=request.POST.get("merge") == "yes")
     except ValidationError as error:
         messages.error(request, error.messages[0])
         return redirect(back)
     except (Document.DoesNotExist, IntegrityError):
-        messages.error(request, "The outline changed. Refresh the page before retrying.")
+        messages.error(request, "The material changed. Refresh the page before retrying.")
         return redirect(back)
     if job.status == ProcessingJob.Status.PENDING:
         messages.success(request, "Content generation queued. Refresh to check progress and review any additions.")
         return redirect(back)
     else:
         try:
-            lectures, topics = process_pdf_job(job)
+            report = process_pdf_job(job)
+        except JobCancelled:
+            messages.info(request, "Processing was cancelled.")
+            return redirect("courses:document_list")
         except Exception as error:
             fail(job)
             if isinstance(error, ValidationError):
                 messages.error(request, error.messages[0])
             elif isinstance(error, (OpenAIError, SchemaError, OSError, IntegrityError, Course.DoesNotExist)):
-                messages.error(request, "Generation failed. Check the PDF, API access and quota before retrying.")
+                messages.error(request, "Generation failed. Check the source file, API access and quota before retrying.")
             else:
                 raise
             return redirect(back)
+        if report.get("outline_plan"):
+            messages.success(request, "Review the full outline and the placement of your existing content.")
+            return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
+        if report.get("proposals") or report.get("unassigned"):
+            messages.success(request, "Review the merged lecture before replacing your notes."
+                             if report.get("merge_lecture") else "Review the proposed improvements before adding them to your lectures.")
+            return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
+        lectures, topics = len(report["lecture_ids"]), len(report["topic_ids"])
         if not (lectures or topics):
             messages.info(request, "All identified lectures and topics already exist. No changes made.")
             return redirect(back)
@@ -302,25 +364,76 @@ def approve_handout(request, course_id, document_id):
         processing_version__in=GENERATION_VERSIONS, status=Document.Status.NEEDS_REVIEW,
     )
     job = document.processing_jobs.filter(status="succeeded").order_by("-pk").first()
-    if not job or (document.processing_version == OUTLINE_VERSION and request.POST.get("job") != str(job.pk)):
+    needs_confirmation = document.processing_version in (OUTLINE_VERSION, ENRICH_VERSION)
+    if not job or (needs_confirmation and request.POST.get("job") != str(job.pk)):
         messages.error(request, "This review is out of date. Review the latest content before approving.")
         return redirect("courses:course_detail", course_id=course.pk)
-    if document.processing_version == OUTLINE_VERSION and request.POST.get("reviewed") != "yes":
-        messages.error(request, "Confirm that you reviewed the outline additions before approving.")
+    plan = job.processing_report.get("outline_plan")
+    if (plan or document.processing_version == ENRICH_VERSION) and request.POST.get("discard") == "yes":
+        document.status = Document.Status.UPLOADED
+        document.processing_version = "pptx-v1" if document.document_type == Document.DocumentType.PPTX else ""
+        document.save(update_fields=["status", "processing_version"])
+        messages.success(request, "Suggestions discarded. Existing lectures are unchanged.")
+        return redirect("courses:document_detail", pk=document.pk)
+    if needs_confirmation and request.POST.get("reviewed") != "yes":
+        messages.error(request, "Confirm that you reviewed the proposed additions before approving.")
         return redirect(reverse("courses:course_detail", args=[course.pk]) + f"#review-{document.pk}")
     report = job.processing_report
-    lectures = course.lectures.filter(pk__in=report["lecture_ids"])
-    lectures.update(is_verified=True)
-    if "topic_ids" in report:
-        Topic.objects.filter(lecture__course=course, pk__in=report["topic_ids"]).update(is_verified=True)
+    if plan:
+        try:
+            ids = apply_plan(course, plan)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect("courses:course_detail", course_id=course.pk)
+        except (IntegrityError, ProtectedError):
+            messages.error(request, "The outline could not be applied safely. Existing course content is unchanged.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        job.processing_report = {**report, "affected_ids": ids}
+        job.save(update_fields=["processing_report"])
+    elif document.processing_version == ENRICH_VERSION:
+        try:
+            if report.get("merge_lecture") and not LecturePresentation.objects.filter(
+                document=document, lecture_id=report["merge_lecture"],
+            ).exists():
+                raise ValidationError("The presentation moved. Discard this draft and merge it again.")
+            proposals = review_proposals(course, report["proposals"], report.get("unassigned"))
+            if report.get("unassigned") and proposal_digest(proposals) != request.POST.get("match_digest"):
+                raise ValidationError("Lecture matches changed. Review the latest suggestions before approving.")
+            apply_proposals(course, proposals)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect(reverse("courses:course_detail", args=[course.pk]) + f"#review-{document.pk}")
+        except IntegrityError:
+            messages.error(request, "The lecture or topic changed. Review the course before retrying.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        if report.get("unassigned"):
+            job.processing_report = {**report, "proposals": proposals, "unassigned": []}
+            job.save(update_fields=["processing_report"])
     else:
-        # Existing handout jobs recorded only the lectures they created.
-        Topic.objects.filter(lecture__in=lectures).update(is_verified=True)
+        lectures = course.lectures.select_for_update().filter(pk__in=report["lecture_ids"])
+        topics = Topic.objects.select_for_update().filter(lecture__course=course)
+        if "topic_ids" in report:
+            topics = topics.filter(pk__in=report["topic_ids"])
+        else:
+            # Existing handout jobs recorded only the lectures they created.
+            topics = topics.filter(lecture__in=lectures)
+        try:
+            for records in (lectures, topics):
+                for fields in records.values_list("title", "description").iterator():
+                    require_english(fields)
+        except ValidationError:
+            messages.error(request, "Edit the non-English lecture or topic text before approving.")
+            return redirect("courses:course_detail", course_id=course.pk)
+        lectures.update(is_verified=True)
+        topics.update(is_verified=True)
     document.approved_by = request.user
     document.approved_at = timezone.now()
     document.status = Document.Status.READY
     document.save(update_fields=["approved_by", "approved_at", "status"])
-    messages.success(request, "Outline content approved." if document.processing_version == OUTLINE_VERSION else "Handout approved.")
+    if document.processing_version == ENRICH_VERSION:
+        messages.success(request, "Lecture improvements approved.")
+    else:
+        messages.success(request, "Outline content approved." if document.processing_version == OUTLINE_VERSION else "Handout approved.")
     return redirect("courses:course_detail", course_id=course.pk)
 
 
@@ -380,6 +493,8 @@ def course_duplicate(request, course_id):
         if form.is_valid():
             try:
                 course = copy_course(source, form.save(commit=False), request.user)
+            except ValidationError:
+                form.add_error(None, "Correct non-English lecture or topic text before copying this course.")
             except IntegrityError:
                 form.add_error(None, "Could not copy the course. Check the course code and try again.")
             else:
@@ -776,12 +891,25 @@ def topic_edit(
 # ==========================================
 
 @login_required
-@require_POST
+@require_http_methods(["GET", "POST"])
 def course_delete(request, course_id):
+<<<<<<< HEAD
+=======
+    if request.method != "POST" or request.POST.get("confirm") != "delete":
+        course = get_managed_course(request.user, course_id)
+        return render(request, "courses/course_delete.html", {
+            "course": course,
+            "lecture_count": course.lectures.count(),
+            "material_count": course.documents.count(),
+            "cancel_url": reverse("courses:course_list"),
+        })
+
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
     try:
         with transaction.atomic():
             course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
             course_code = course.code
+<<<<<<< HEAD
             document_files = list(
                 course.documents.select_for_update().order_by("pk").values_list("file", flat=True)
             )
@@ -791,7 +919,19 @@ def course_delete(request, course_id):
                 segment__page__document__course=course,
             ).delete()
             course.documents.all().delete()
+=======
+            documents = course.documents.all()
+            files = list(documents.select_for_update().order_by("pk").values_list("file", flat=True))
+            storage = Document._meta.get_field("file").storage
+
+            # Revisions protect page segments, and documents protect their course.
+            # Remove each in dependency order, keeping standalone deletion safeguards.
+            MappingRevision.objects.filter(segment__page__document__course=course).delete()
+            documents.delete()
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
             course.delete()
+            for name in set(files):
+                transaction.on_commit(lambda name=name: remove_private_file(storage, name, request))
 
             storage = Document._meta.get_field("file").storage
             transaction.on_commit(lambda: remove_private_files(storage, document_files, request))
@@ -804,8 +944,7 @@ def course_delete(request, course_id):
     except ProtectedError:
         messages.error(
             request,
-            "Cannot delete this course because it "
-            "contains protected documents or content."
+            "Another record still references this course. No data was deleted."
         )
 
     return redirect("courses:course_list")

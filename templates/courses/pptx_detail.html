@@ -15,11 +15,18 @@
     <p>Total Slides: {{ presentation.total_slides }}</p>
 
     <p>Status: {{ document.get_status_display }}</p>
+<<<<<<< HEAD
+=======
+    {% if document.status == "processing" and document.course.is_active %}
+        <a class="btn btn-outline-danger" href="{% url 'courses:document_confirm_delete' document.pk %}">Stop processing and delete</a>
+    {% endif %}
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 </header>
 
 <div class="mb-4">
 
+<<<<<<< HEAD
     {% if document.status != "archived" %}
         <a class="btn btn-outline-primary" href="{{ lecture_url }}">View in Lecture {{ presentation.lecture.number }}</a>
     {% elif document.course.is_active %}
@@ -28,6 +35,8 @@
         </form>
     {% endif %}
 
+=======
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
     <a class="btn btn-primary"
        href="{% url 'courses:document_download' document.pk %}">
 
@@ -35,6 +44,7 @@
 
     </a>
 
+<<<<<<< HEAD
     <a class="btn btn-secondary"
        href="{% url 'courses:document_list' %}">
 
@@ -45,6 +55,13 @@
 </div>
 
 <h2>Extracted Slide Content</h2>
+=======
+</div>
+
+{% include "courses/enrichment_form.html" %}
+<details>
+<summary class="h5">Original slide text</summary>
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 {% for slide in presentation.slides.all %}
 
@@ -61,5 +78,9 @@
     <p>No slide content available.</p>
 
 {% endfor %}
+<<<<<<< HEAD
+=======
+</details>
+>>>>>>> agents/1-add-back-button-on-almost-every-screen
 
 {% endblock %}
