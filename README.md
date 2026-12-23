@@ -172,7 +172,7 @@ still uses them. Archiving a course keeps its data.
 ## PowerPoint lecture content
 
 Use **Add slides** on a lecture to preselect the course and lecture number. From **Course
-Material Management → Upload Material**, choose **PowerPoint Presentation** as the material
+Material Management → Upload Material**, choose **Lecture Slides** as the material
 type. Select the course and enter a lecture number or leave it
 blank for a file named `Lecture 5.ppt` or `Lec05.pptx`. Creating a missing lecture requires
 confirmation and a title.

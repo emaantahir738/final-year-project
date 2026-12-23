@@ -312,7 +312,7 @@ class Document(models.Model):
         LECTURE = "lecture", "Lectures"
         PAST_PAPER = "past_paper", "Past Paper"
         OTHER = "other", "Other"
-        PPTX = "pptx", "PowerPoint Presentation"
+        PPTX = "pptx", "Lecture Slides"
 
     class Status(models.TextChoices):
 

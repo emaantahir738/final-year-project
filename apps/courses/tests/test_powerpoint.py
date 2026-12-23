@@ -67,6 +67,15 @@ class PowerPointLectureTests(AccountTestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.lecture.presentations.count(), 1)
 
+    def test_lecture_slides_label_and_material_columns(self):
+        self.assertContains(self.client.get(self.upload), '<option value="pptx">Lecture Slides</option>', html=True)
+        self.submit(pptx())
+        library = self.client.get(reverse("courses:document_list"), {"type": "pptx"})
+        self.assertContains(library, '<option value="pptx" selected>Lecture Slides</option>', html=True)
+        self.assertContains(library, "<td>Lecture Slides</td>", html=True)
+        self.assertNotContains(library, "<th>Size</th>")
+        self.assertContains(library, "<td", count=7)
+
     def test_attach_existing_lecture_and_keep_notes(self):
         link = f"{self.upload}?course={self.course.pk}&amp;type=pptx&amp;lecture_number=5"
         self.assertContains(self.client.get(self.detail), link)

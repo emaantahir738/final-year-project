@@ -59,23 +59,22 @@
     </form>
     {% if page %}
     <div class="table-responsive">
-        <table class="table table-hover align-middle">
+        <table class="table table-hover align-middle text-nowrap">
             <thead><tr>
-                <th>Material</th><th>Course</th><th>Type</th><th>Pages</th><th>Size</th>
+                <th>Material</th><th>Course</th><th>Type</th><th>Pages</th>
                 <th>Status</th><th>Uploaded</th><th>Actions</th>
             </tr></thead>
             <tbody>
             {% for document in page %}
                 {% url 'courses:document_detail' document.pk as detail_url %}
                 <tr>
-                    <td class="text-break"><a class="fw-bold" href="{{ detail_url }}">{{ document.display_title }}</a></td>
+                    <td class="text-wrap text-break"><a class="fw-bold" href="{{ detail_url }}">{{ document.display_title }}</a></td>
                     <td><a href="{% url 'courses:course_detail' document.course_id %}">{{ document.course.code }}</a></td>
                     <td>{{ document.get_document_type_display }}</td>
                     <td>{{ document.total_pages }}</td>
-                    <td class="text-nowrap">{{ document.file_size|filesizeformat }}</td>
                     <td>{% include "courses/material_status.html" %}</td>
-                    <td class="text-nowrap">{{ document.uploaded_at|date:"d M Y" }}</td>
-                    <td><div class="d-inline-flex flex-nowrap text-nowrap gap-2">
+                    <td>{{ document.uploaded_at|date:"d M Y" }}</td>
+                    <td><div class="d-inline-flex flex-nowrap gap-2">
                         <a class="btn btn-outline-primary btn-sm" href="{{ detail_url }}">View</a>
                         <a class="btn btn-outline-secondary btn-sm" href="{% url 'courses:document_download' document.pk %}">Download</a>
                         {% if document.course.is_active %}
@@ -105,7 +104,7 @@
     {% elif not courses %}
         <p class="text-center py-4"><a href="{% url 'courses:course_create' %}">Create a course</a> to start uploading materials.</p>
     {% else %}
-        <p class="text-center py-4">No materials yet. Upload a PDF or PowerPoint presentation to get started.</p>
+        <p class="text-center py-4">No materials yet. Upload a PDF or lecture slides to get started.</p>
     {% endif %}
 </section>
 {% endblock %}
