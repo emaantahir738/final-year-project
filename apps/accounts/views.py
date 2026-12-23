@@ -95,8 +95,7 @@ def teacher_dashboard(request):
     modules = (
         "Course Management",
         "Course Material Management",
-        "MCQ Generation",
-        "MCQ Review and Approval",
+        "MCQs Management",
         "Student Performance",
         "Feedback Moderation",
         "Past-Paper Analysis",

@@ -16,15 +16,22 @@ ROMANIZED_MARKERS = {
 # recognizing member access and namespaces, so ios::in and file.open stay whole.
 _TECHNICAL_TOKEN = re.compile(
     r"""
-    \\(?:x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8})
-    | \b(?i:0x[0-9a-f][0-9a-f_']*[ul]* | 0b[01][01_']*[ul]* | 0o[0-7_]+
+    # A quoted token can be a character, a string literal or an identifier.
+    # Leave multi-word quotations visible to the language check.
+    ["'\x60\u2018\u201c] [\w.%+*/&\\:-]+ ["'\x60\u2019\u201d]
+    | \\(?:x[0-9a-fA-F]+|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3}|[abfnrtv])
+    | \b(?i:0x[0-9a-f][0-9a-f_']*(?:(?:\.[0-9a-f_']*)?p[+-]?\d+[fl]?|[ul]*)
+             | 0b[01][01_']*[ul]* | 0o[0-7_]+
              | [0-9a-f]+h | [0-9a-f]+_16)\b
-    | \b[A-F0-9]{2,}\b
+    | \b(?:[A-F0-9]{2,}|[a-fA-F]*\d[0-9a-fA-F]*|[a-fA-F]{6,})\b
+    | \b(?:ASCII|NUL|NULL|EOF|UTF-?[0-9]+|[A-Z]+(?:_[A-Z0-9]+)+)\b
+    | \b(?i:null[ -]terminator)\b
+    | \#\s*include[ \t]*<[\w./]+>
     | \b[a-zA-Z_]\w*(?:(?:::|->|\.)[a-zA-Z_]\w*)+(?=\s*\(|\b)
     | \b[a-zA-Z_]\w*(?=\s*[\[(])
     | \b(?:int|float|double|void|char|bool|long|short|auto|size_t|unsigned|signed)
         [ \t]+[*&]*[a-zA-Z_]\w*\b
-    | \b(?:cin|cout|cerr|endl|nullptr|NULL)\b
+    | \b(?:cin|cout|cerr|endl|nullptr)\b
     | \b[a-zA-Z_]\w*(?=[ \t]*(?:<<|>>|\+\+|--|[+*/%&|^-]?=(?!=)))
     """,
     re.VERBOSE,
@@ -52,9 +59,13 @@ def is_english(value):
             return False
         previous_greek = greek
 
-    text = _TECHNICAL_TOKEN.sub(" ", text)
+    # Keep a marker so a fragment left after masking code (e.g. two words
+    # around an array declaration) isn't treated as a whole sentence.
+    text = _TECHNICAL_TOKEN.sub("\0", text)
     # Check each passage so an English introduction cannot mask a translated paragraph.
     for passage in re.split(r"[.!?\n:;]+", text):
+        technical = "\0" in passage
+        passage = passage.replace("\0", " ")
         words = re.findall(r"[a-z]{2,}", passage.lower())
         if not words:
             continue
@@ -64,7 +75,7 @@ def is_english(value):
         scores = _detector().compute_language_confidence_values(passage)
         english = next(score.value for score in scores if score.language == Language.ENGLISH)
         # Shared technical terms give close scores, particularly in short headings.
-        if len(words) == 1 and scores[0].value < 0.7:
+        if (len(words) == 1 or (technical and len(words) <= 2)) and scores[0].value < 0.7:
             continue
         margin = 3 if len(words) < 4 else 2
         if scores[0].value > margin * english:

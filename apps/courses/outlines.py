@@ -6,7 +6,8 @@ from django.contrib.auth.decorators import login_required
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from .materials import UploadForm, library, save_upload, with_outline_status
+from .forms import UploadForm
+from .materials import library, save_upload, with_outline_status
 from .models import Document
 from .permissions import managed_courses, require_active_course
 

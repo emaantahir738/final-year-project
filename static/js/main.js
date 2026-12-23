@@ -46,12 +46,30 @@ for (const form of document.querySelectorAll("[data-generate-outline]")) {
   });
 }
 
-const materialType = document.querySelector("#id_document_type");
-const documentTitle = materialType?.form?.querySelector("#id_title");
-if (documentTitle) {
+const materialUpload = document.querySelector("#material-upload");
+if (materialUpload) {
+  const materialType = materialUpload.elements.document_type;
+  const file = materialUpload.elements.file;
+  function showMaterialOptions() {
+    const slides = materialType.value === "pptx";
+    const accept = slides ? ".ppt,.pptx" : ".pdf,application/pdf";
+    if (file.accept !== accept) {
+      file.value = "";
+      file.accept = accept;
+    }
+    for (const section of materialUpload.querySelectorAll("[data-material]")) {
+      const kind = section.dataset.material;
+      section.hidden = kind === "pdf" ? slides : kind !== materialType.value;
+      if ("disabled" in section) section.disabled = section.hidden;
+    }
+    materialUpload.elements.title.disabled = slides;
+  }
   materialType.addEventListener("change", () => {
-    documentTitle.value = materialType.selectedOptions[0].textContent.trim();
+    materialUpload.elements.title.value = materialType.selectedOptions[0].textContent.trim();
+    showMaterialOptions();
   });
+  showMaterialOptions();
+  window.addEventListener("pageshow", showMaterialOptions);
 }
 
 document.querySelector("#handout-form")?.addEventListener("submit", (event) => {

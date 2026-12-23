@@ -128,6 +128,12 @@ Run `python manage.py migrate` after updating. Open **Teacher Dashboard â†’
 
 **Past papers** are processed on upload when the course has lectures and an OpenAI API key is configured. Extracted exam text and the lecture and topic titles are sent to OpenAI. Only upload exams you have permission to share. Check the original questions, source pages, lecture matches, steps and answers before choosing **Approve solved examples**. Approved examples stay with the lectures when notes are edited or slides are merged. If you uploaded a paper before creating lectures, open the paper and select **Generate solved examples** afterward.
 
+Past papers accept up to 50 MB by default (`PAST_PAPER_MAX_SIZE_MB`). Large scans can take several minutes. The app reads sideways single-question quiz tables, excludes the radio buttons, and reports unreadable pages for review. It removes common advertisements and answer labels locally. A separate OpenAI extraction pass selects course questions by their source lines. Only selected questions go to the solver and the exam-style MCQ generator. Extraction and solving both use API calls. Check OCR against the original PDF, especially short operators and similar-looking characters.
+
+Each solution must match the exact source lines of a selected question and an existing lecture. If a match is missing or conflicting, the other questions continue to review. Teachers can see exclusions under **Questions left out**. Only matched examples supply questions for later MCQ generation. If no question passes, the paper stays saved and the course stays unchanged. Open the paper and choose **Generate solved examples** to retry.
+
+CS exams can include addresses such as `0x22F224`, binary literals, operators, C++ expressions such as `ios::in`, and escape sequences such as `\0`. The English check applies to generated explanations and answers. It ignores technical notation during detection and preserves the original text for review.
+
 Other library uploads stay private and do not automatically contact OpenAI. Use **Upload handout** on the course page for immediate generation or review the options below for stored material. Both workflows share private storage, validation, the daily upload allowance and a per-course SHA-256 duplicate check.
 
 Uploading the same handout again, even under another name, reopens its saved copy or pending review. An archived handout is restored. Reopening a PDF does not use another upload allowance or start another job. The course form can process a library handout for the first time or retry a failed job using the stored file. A PDF saved as another material type keeps that type.
@@ -144,9 +150,9 @@ for an AI response. A page already being scanned may finish. Cancelling the loca
 request cannot guarantee that a provider stops work or waives charges for text
 already sent. Keep `data/private_media` outside publicly served directories.
 
-## Lecture MCQs
+## MCQs Management
 
-Open **MCQ Generation** on the teacher dashboard and choose an active course and lecture.
+Open **MCQs Management** on the teacher dashboard and choose an active course and lecture.
 Use lecture notes and topics alone, or upload a **Past Paper** PDF for the same course
 and select it to guide the difficulty and style of new questions. Both modes use the
 lecture as the subject. Generation sends the lecture, existing question stems and any
@@ -154,7 +160,8 @@ selected exam text to OpenAI after confirmation. Set `OPENAI_API_KEY` on the ser
 The daily request limit per teacher defaults to 60 (`MCQ_REQUESTS_PER_DAY`).
 
 Each lecture holds up to 20 questions across both modes, including pending drafts.
-Review the four options, correct answer and explanation before approving. Delete
+Review the four options, correct answer and explanation. Use **Approve** for one
+question or **Approve all** for all pending MCQs shown in the current lecture. Delete
 unwanted questions to free space. The bank and answers are teacher-only.
 
 Choosing **Delete** on the course list permanently removes the entire course, including
@@ -165,7 +172,8 @@ still uses them. Archiving a course keeps its data.
 ## PowerPoint lecture content
 
 Use **Add slides** on a lecture to preselect the course and lecture number. From **Course
-materials → Upload PowerPoint**, select the course and enter a lecture number or leave it
+Material Management → Upload Material**, choose **PowerPoint Presentation** as the material
+type. Select the course and enter a lecture number or leave it
 blank for a file named `Lecture 5.ppt` or `Lec05.pptx`. Creating a missing lecture requires
 confirmation and a title.
 
@@ -209,7 +217,8 @@ If the course already has a different structure, review the proposed lecture tit
 existing content matches and topic placements. **Approve outline and reorganize lectures**
 applies the new order and merges overlapping entries. **Discard plan** keeps the current
 course unchanged. Changes to lecture or topic content during review require a fresh plan.
-If the lecture list already matches, only supplementary notes and topics are proposed.
+If the lecture list already matches, new teaching material is integrated into drafts of
+the affected lectures.
 
 ## Improving existing lectures
 
@@ -231,9 +240,14 @@ the app compares each topic with existing titles and notes locally using TF-IDF 
 similarity. Review the proposed destinations before approval. Inspect the original
 document for missing details and check any unreadable pages or slides reported by the app.
 
-Review the suggestions on the course page. **Approve improvements** appends notes to
-existing text and adds relevant new topics. **Discard suggestions** keeps the upload
-without changing lectures. To expand the catalogue itself, add a lecture manually or import
+The app groups all matched material by lecture. For each affected lecture, it sends
+the current notes, topic explanations and matched material to OpenAI for a single
+revised draft. Each revision can incur additional API charges. Review the drafts on
+the course page. **Approve merged lectures** replaces the notes together and keeps
+the original uploads and topics under **Lecture sources**. Editing a source topic
+makes its new text visible again. If notes or topics changed during review, discard
+the suggestions and generate fresh drafts. **Discard suggestions** keeps the upload
+without changing lectures. To expand the catalogue, add a lecture manually or import
 a revised outline.
 
 ## Handout import into an empty course

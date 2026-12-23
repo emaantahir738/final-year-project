@@ -50,16 +50,28 @@ class PowerPointLectureTests(AccountTestCase):
                                                    is_verified=True)
         self.topic = self.lecture.topics.create(title="Flowcharts", description="Teacher notes", is_verified=True)
         self.enterContext(patch.object(Document._meta.get_field("file"), "storage", InMemoryStorage()))
-        self.upload = reverse("courses:pptx_upload")
+        self.upload = reverse("courses:material_upload")
         self.detail = reverse("courses:course_detail", args=[self.course.pk])
 
     def submit(self, file, **data):
-        return self.client.post(self.upload, {"course": self.course.pk, "presentation": file, **data})
+        return self.client.post(self.upload, {
+            "course": self.course.pk, "document_type": "pptx", "file": file, **data,
+        })
+
+    def test_previous_slide_upload_url_uses_the_shared_form(self):
+        previous = reverse("courses:pptx_upload")
+        page = self.client.get(previous, {"course": self.course.pk, "lecture_number": 5})
+        self.assertTemplateUsed(page, "courses/material_upload.html")
+        self.assertEqual(page.context["form"]["document_type"].value(), "pptx")
+        response = self.client.post(previous, {"course": self.course.pk, "presentation": pptx()})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.lecture.presentations.count(), 1)
 
     def test_attach_existing_lecture_and_keep_notes(self):
-        link = f"{self.upload}?course={self.course.pk}&amp;lecture_number=5"
+        link = f"{self.upload}?course={self.course.pk}&amp;type=pptx&amp;lecture_number=5"
         self.assertContains(self.client.get(self.detail), link)
-        form = self.client.get(self.upload, {"course": self.course.pk, "lecture_number": 5})
+        form = self.client.get(self.upload, {"course": self.course.pk, "type": "pptx", "lecture_number": 5})
+        self.assertContains(form, 'accept=".ppt,.pptx"')
         self.assertEqual(form.context["form"]["lecture_number"].value(), "5")
         upload = pptx("CS201_Lec05.pptx")
         response = self.submit(upload)

@@ -1,4 +1,5 @@
-from unittest.mock import AsyncMock, Mock, patch
+import json
+from unittest.mock import DEFAULT, AsyncMock, Mock, patch
 
 import pymupdf
 from django.core.management import call_command
@@ -10,7 +11,23 @@ from openai import OpenAIError, RateLimitError
 
 from apps.accounts.tests.support import AccountTestCase, Role, make_account
 from apps.courses.models import Course, Document
-from .services.handouts import Outline
+from .services.handouts import MergedLesson, Outline
+
+
+def merged_response(**kwargs):
+    if kwargs["text_format"] is not MergedLesson:
+        return DEFAULT
+    payload = json.loads(kwargs["input"])
+    material = payload["material"]
+    return Mock(status="completed", output_parsed=MergedLesson(
+        overview="Revised " + payload["lecture"]["title"],
+        objectives=["Explain the process."],
+        sections=[{"title": t["title"], "description": t["notes"]} for t in material["topics"]]
+                 or [{"title": "Process", "description": material["notes"]}],
+        worked_example="Work through the example.",
+        takeaways=["Check each step."],
+        review_questions=["What changes?"],
+    ))
 
 
 def handout():
@@ -123,6 +140,7 @@ class HandoutTests(AccountTestCase):
         self.parse.assert_not_called()
 
     def test_existing_handout_lecture_is_enriched_without_outline_history(self):
+        self.parse.side_effect = merged_response
         lecture = self.course.lectures.create(
             number=4, title="Loops", description="Original", is_verified=True, discovery_source="inferred",
         )
@@ -130,20 +148,28 @@ class HandoutTests(AccountTestCase):
         detail = reverse("courses:course_detail", args=[self.course.pk])
         self.assertContains(self.client.get(detail), "Improve existing lectures")
         response = self.client.post(self.url, {"handout": handout()}, follow=True)
-        self.assertContains(response, "Approve improvements")
-        self.assertIn("Loops", self.parse.call_args.kwargs["input"])
+        self.assertContains(response, "Approve merged lecture")
+        payload = json.loads(self.parse.call_args.kwargs["input"])
+        self.assertEqual(payload["lecture"]["notes"], "Original")
+        self.assertEqual(payload["lecture"]["topics"][0]["notes"], "Original notes")
+        self.assertEqual(payload["material"]["topics"][0]["notes"], "Repeat a block.")
         document = self.course.documents.get()
         self.assertEqual(self.course.lectures.get().pk, lecture.pk)
         self.assertEqual(lecture.topics.get().description, "Original notes")
         self.client.post(reverse("courses:approve_handout", args=[self.course.pk, document.pk]), {
             "job": document.processing_jobs.get().pk, "reviewed": "yes",
         })
-        self.assertEqual(self.course.lectures.get().description, "Original\n\nIteration")
+        self.assertIn("## 1. For\n\nRepeat a block.", self.course.lectures.get().description)
         topic.refresh_from_db()
-        self.assertEqual(topic.description, "Original notes\n\nRepeat a block.")
+        self.assertEqual(topic.description, "Original notes")
+        page = self.client.get(detail)
+        self.assertNotContains(page, "<h6>Topics</h6>")
+        self.assertContains(page, "Repeat a block.", count=1)
+        self.assertContains(page, reverse("courses:document_detail", args=[document.pk]))
 
     @override_settings(HANDOUT_QUEUE=True)
     def test_queued_handout_matches_lecture_created_before_worker_runs(self):
+        self.parse.side_effect = merged_response
         self.client.post(self.url, {"handout": handout()})
         lecture = self.course.lectures.create(number=1, title="Loops")
         call_command("process_handouts", once=True)

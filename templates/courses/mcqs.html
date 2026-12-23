@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Lecture MCQs{% endblock %}
+{% block title %}MCQs Management{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap gap-2 mb-3">
   {% if lecture %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'courses:course_mcqs' course.pk %}">All lectures</a>{% endif %}
@@ -8,7 +8,7 @@
     <a class="btn btn-sm btn-outline-primary" href="{% url 'courses:material_upload' %}?course={{ course.pk }}&amp;type=past_paper">Upload past paper</a>
   {% endif %}
 </div>
-<h1 class="h3">MCQ Generation and Review</h1>
+<h1 class="h3">MCQs Management</h1>
 {% if lecture %}
   <h2 class="h5">{{ lecture }}</h2>
   <div class="card shadow-sm my-4"><div class="card-body">
@@ -33,6 +33,15 @@
     </form>
     {% else %}Delete a question to make space for another.{% endif %}
   </div></div>
+  {% if pending_ids %}
+    <form method="post" action="{% url 'courses:approve_all_mcqs' course.pk lecture.pk %}"
+          class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      {% csrf_token %}
+      {% for pk in pending_ids %}<input type="hidden" name="question_ids" value="{{ pk }}">{% endfor %}
+      <strong>{{ pending_ids|length }} MCQ{{ pending_ids|length|pluralize }} awaiting review</strong>
+      <button type="submit" class="btn btn-success">Approve all</button>
+    </form>
+  {% endif %}
   {% for q in questions %}
     <article class="card shadow-sm mb-3"><div class="card-body">
       <div class="d-flex flex-wrap gap-2 mb-2">
@@ -64,7 +73,7 @@
     {% empty %}<p>Add lectures to this course first.</p>{% endfor %}
   </div>
 {% else %}
-  <p>Choose a course to generate questions from lectures or in the style of a past exam.</p>
+  <p>Choose a course to generate, review and approve MCQs.</p>
   <div class="list-group">
     {% for item in courses %}
       <a class="list-group-item list-group-item-action" href="{% url 'courses:course_mcqs' item.pk %}">{{ item }}</a>

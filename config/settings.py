@@ -23,6 +23,7 @@ def positive_int(name, default):
 
 
 PDF_MAX_SIZE_MB = positive_int("PDF_MAX_SIZE_MB", 25)
+PAST_PAPER_MAX_SIZE_MB = positive_int("PAST_PAPER_MAX_SIZE_MB", max(50, PDF_MAX_SIZE_MB))
 PDF_MAX_PAGES = positive_int("PDF_MAX_PAGES", 600)
 PDF_MAX_CHARS = positive_int("PDF_MAX_CHARS", 300000)
 AI_MAX_BATCHES = positive_int("AI_MAX_BATCHES", 10)

@@ -2,7 +2,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -68,9 +68,45 @@ def bank(request, course_id=None, lecture_id=None):
             else:
                 messages.success(request, "MCQs generated. Review the answers before approving.")
                 return redirect("courses:lecture_mcqs", course_id, lecture_id)
-        context.update(lecture=lecture, remaining=remaining, form=form,
-                       questions=lecture.mcqs.select_related("past_paper"))
+        questions = list(lecture.mcqs.select_related("past_paper"))
+        context.update(lecture=lecture, remaining=remaining, form=form, questions=questions,
+                       pending_ids=[q.pk for q in questions if not q.is_approved])
     return render(request, "courses/mcqs.html", context)
+
+
+def validate_approval(question):
+    require_english([question.question, question.options, question.explanation])
+
+
+@login_required
+@require_POST
+@transaction.atomic
+def approve_all(request, course_id, lecture_id):
+    course = get_object_or_404(managed_courses(request.user).select_for_update(), pk=course_id)
+    require_active_course(course)
+    lecture = get_object_or_404(course.lectures, pk=lecture_id)
+    # A second tab may have generated more questions since this review page loaded.
+    displayed = set(request.POST.getlist("question_ids"))
+    pending = lecture.mcqs.filter(is_approved=False)
+    valid_ids = []
+    skipped = 0
+    for question in pending.select_for_update():
+        if str(question.pk) not in displayed:
+            continue
+        try:
+            validate_approval(question)
+        except ValidationError:
+            skipped += 1
+        else:
+            valid_ids.append(question.pk)
+    if valid_ids:
+        count = pending.filter(pk__in=valid_ids).update(is_approved=True)
+        messages.success(request, f"Approved {count} MCQ{'s' if count != 1 else ''}.")
+    elif not skipped:
+        messages.info(request, "These MCQs no longer need approval.")
+    if skipped:
+        messages.warning(request, f"Skipped {skipped} MCQ{'s' if skipped != 1 else ''} with non-English content.")
+    return redirect("courses:lecture_mcqs", course_id, lecture_id)
 
 
 @login_required
@@ -82,7 +118,7 @@ def review(request, pk):
     require_active_course(question.lecture.course)
     if request.POST.get("action") == "approve":
         try:
-            require_english([question.question, question.options, question.explanation])
+            validate_approval(question)
         except ValidationError as error:
             messages.error(request, error.messages[0])
         else:

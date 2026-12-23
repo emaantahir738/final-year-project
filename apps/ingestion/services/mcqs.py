@@ -15,6 +15,8 @@ from apps.courses.models import Document, MCQ, MCQS_PER_LECTURE, normalize_title
 from apps.courses.permissions import managed_courses
 from .handouts import GENERATION_MODEL, generation_client, read_pages
 from .english import ENGLISH_ONLY, require_english
+from .enrichment import catalogue
+from .past_exams import select_questions
 
 
 class Question(BaseModel):
@@ -53,15 +55,29 @@ def lecture_data(lecture):
     }
 
 
+@async_to_sync
+async def extract_questions(pages, syllabus):
+    async with generation_client() as client:
+        return await select_questions(client, pages, syllabus)
+
+
 def exam_text(paper):
     with paper.file.open("rb") as upload:
         data = upload.read()
     if sha256(data).hexdigest() != paper.file_hash:
         raise ValidationError("The past paper has changed. Upload it again.")
-    text, skipped = read_pages(BytesIO(data))
-    if skipped:
-        raise ValidationError("Some exam pages are unreadable. Upload a clearer PDF.")
-    return text
+    # Discarding a solution draft must not put excluded questions back into MCQ input.
+    proposals = paper.processing_jobs.filter(
+        status="succeeded", processing_report__filtered_exam=True,
+    ).order_by("-pk").values_list("processing_report__proposals", flat=True).first()
+    if proposals is not None:
+        questions = [example for change in proposals for example in change["examples"]]
+        if not questions:
+            raise ValidationError("This paper has no verified questions for MCQ generation.")
+    else:
+        pages, _ = read_pages(BytesIO(data), numbered_pages=True)
+        questions = extract_questions(pages, catalogue(paper.course))
+    return "\n\n".join(item["question"] for item in questions)
 
 
 @async_to_sync
