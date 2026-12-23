@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Upload Material{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8 col-md-10">
+    <form id="material-upload" method="post" action="{% url 'courses:material_upload' %}"
+          enctype="multipart/form-data" class="card shadow-sm p-3 p-md-4">
+      {% csrf_token %}
+      <h1 class="h3 mb-4">Upload Material</h1>
+      {{ form.non_field_errors }}
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">{{ form.course.as_field_group }}</div>
+        <div class="col-md-6">{{ form.document_type.as_field_group }}</div>
+      </div>
+      <div class="mb-3" data-material="pdf">{{ form.title.as_field_group }}</div>
+      <div class="mb-3">
+        <label class="form-label" for="{{ form.file.id_for_label }}">Material file</label>
+        {{ form.file }}
+        <div class="form-text" id="{{ form.file.auto_id }}_helptext">
+          <span data-material="pdf">PDF only. {{ form.file.help_text }}</span>
+          <span data-material="pptx">PPT or PPTX, up to 25 MB. Slide text appears in presentation order.</span>
+        </div>
+        {{ form.file.errors }}
+      </div>
+      <fieldset data-material="pptx">
+        <legend class="h5">Lecture for these slides</legend>
+        <div class="mb-3">{{ form.lecture_number.as_field_group }}</div>
+        <div class="form-check mb-2">
+          {{ form.confirm_create_lecture }}
+          {{ form.confirm_create_lecture.label_tag }}
+          {{ form.confirm_create_lecture.errors }}
+        </div>
+        <div class="mb-3">{{ form.lecture_title.as_field_group }}</div>
+        <p class="text-secondary small">Merging sends slide text, lecture notes and topics to OpenAI.
+          You can review the draft before replacing lecture notes. API charges may apply.</p>
+      </fieldset>
+      <p class="text-secondary small" data-material="past_paper">
+        If the course has lectures and API access, OpenAI uses exam text and lecture and topic titles
+        to identify course questions and generate solutions. Large scans may take several minutes.
+        API charges may apply. Only upload papers you have permission to share.
+      </p>
+      <p class="text-secondary small" data-material="outline">
+        Uploading creates a local draft from numbered lecture tables. Generating notes sends the
+        course title and outline text to OpenAI and may incur API charges.
+      </p>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <button type="submit" class="btn btn-primary">Upload Material</button>
+        <button type="submit" class="btn btn-outline-primary" data-material="pptx" name="merge" value="yes">
+          Upload and merge into lecture
+        </button>
+        <button type="submit" class="btn btn-outline-primary" data-material="outline" name="generate" value="yes">
+          Upload and generate with OpenAI
+        </button>
+        <a class="btn btn-outline-secondary" href="{{ cancel_url }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

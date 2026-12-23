@@ -34,6 +34,13 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
 .intro .role { color: white; border-left: 4px solid #EC4899; padding-left: .75rem; }
 .panel, .modules li, .card, .intro { border-radius: .5rem; box-shadow: 0 8px 24px #162b6012; }
 .btn { border-radius: 1.5rem; font-weight: 700; }
+.materials-page { max-width: 96rem; padding-inline: clamp(.75rem, 2.5vw, 2.5rem); }
+.materials-page .table th:first-child { min-width: 10rem; }
+.materials-page .table th:last-child { width: 1%; }
+@media (max-width: 68rem) {
+  .materials-page .table { font-size: .875rem; }
+  .materials-page .table :is(th, td) { padding-inline: .375rem; }
+}
 .course-list :is(th, td) { padding-inline: 1rem; }
 .course-list :is(th, td):nth-last-child(n+3) { padding-inline-end: clamp(1.5rem, 3vw, 2.5rem); }
 .course-list :is(th, td):nth-last-child(2) { padding-inline-end: .25rem; }

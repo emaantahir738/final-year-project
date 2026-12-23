@@ -1,6 +1,7 @@
 
 import unicodedata
 import uuid
+from hashlib import sha256
 
 from pathlib import Path
 
@@ -144,6 +145,7 @@ class Lecture(models.Model):
     )
 
     solved_examples = models.JSONField(default=list, editable=False)
+    merged_sources = models.JSONField(default=dict, editable=False)
     from_outline = models.BooleanField(default=False, db_default=False, editable=False)
     is_verified = models.BooleanField(default=False)
 
@@ -169,6 +171,22 @@ class Lecture(models.Model):
 
         ]
 
+    @property
+    def current_sources(self):
+        """An unrelated replacement of the lecture must reveal its source material."""
+        if self.merged_sources and self.merged_sources["notes"] == sha256(self.description.encode()).hexdigest():
+            return self.merged_sources
+        return {}
+
+    def merge_notes(self, notes, topics, document_id):
+        documents = self.current_sources.get("documents", [])
+        self.description = notes
+        self.merged_sources = {
+            "notes": sha256(notes.encode()).hexdigest(),
+            "topics": [topic.content_digest for topic in topics],
+            "documents": list(dict.fromkeys([*documents, document_id])),
+        }
+
     def __str__(self):
 
         return (
@@ -183,6 +201,10 @@ class Lecture(models.Model):
 
 
 class Topic(models.Model):
+
+    @property
+    def content_digest(self):
+        return sha256(f"{self.title}\0{self.description}".encode()).hexdigest()
 
     class DiscoverySource(models.TextChoices):
 

@@ -181,54 +181,37 @@ def prepare_reviews(course, handouts, page):
 
 def prepare_lecture_content(course, page):
     """Keep approved source material available without repeating it in the lesson."""
-    lectures = {lecture.pk: lecture for lecture in page}
-    approved = []
-    for lecture in lectures.values():
-        lecture.visible_topics = list(lecture.topics.all())
-        lecture.has_merged_notes = False
-        lecture.merged_topics = []
+    source_ids = set()
+    for lecture in page:
+        sources = lecture.current_sources
+        lecture.has_merged_notes = bool(sources)
+        included = set(sources.get("topics", []))
+        lecture.merged_topics, lecture.visible_topics = [], []
+        for topic in lecture.topics.all():
+            if included and topic.content_digest in included:
+                lecture.merged_topics.append(topic)
+            else:
+                lecture.visible_topics.append(topic)
+
+        documents = set(sources.get("documents", []))
         lecture.merged_decks = []
-        approved.extend(deck.document_id for deck in lecture.slide_decks if deck.document.approved_at)
-        lecture.slide_decks = [
-            deck for deck in lecture.slide_decks if deck.document.status != Document.Status.ARCHIVED
-        ]
-
-    # Follow the saved notes backwards if several decks were merged in sequence.
-    previous_notes = {pk: lecture.description for pk, lecture in lectures.items()}
-    reports = ProcessingJob.objects.filter(
-        document_id__in=approved, document__course=course,
-        status=ProcessingJob.Status.SUCCEEDED, processing_report__merge_lecture__isnull=False,
-    ).order_by("-pk").values_list("document_id", "processing_report__proposals")
-    for document_id, proposals in reports:
-        for proposal in proposals or []:
-            lecture = lectures.get(proposal["id"])
-            notes = proposal.get("notes")
-            if not lecture or not notes or "original" not in proposal:
+        decks = lecture.slide_decks
+        lecture.slide_decks = []
+        for deck in decks:
+            if deck.document.status == Document.Status.ARCHIVED:
                 continue
-            # Supplements can extend the approved text. An unrelated rewrite
-            # must not suppress the original topics.
-            current = previous_notes[lecture.pk]
-            if current != notes and not current.startswith(notes + "\n\n"):
-                continue
-            original = proposal["original"]
-            previous_notes[lecture.pk] = original["notes"]
-            if not lecture.has_merged_notes:
-                lecture.has_merged_notes = True
-                originals = {(t["title"], t["notes"]) for t in original["topics"]}
-                lecture.visible_topics = []
-                for topic in lecture.topics.all():
-                    if (topic.title, topic.description) in originals:
-                        lecture.merged_topics.append(topic)
-                    else:
-                        lecture.visible_topics.append(topic)
-            for deck in lecture.slide_decks:
-                if deck.document_id == document_id:
-                    lecture.merged_decks.append(deck)
-                    lecture.slide_decks.remove(deck)
-                    break
+            if deck.document_id in documents:
+                lecture.merged_decks.append(deck)
+                documents.remove(deck.document_id)
+            else:
+                lecture.slide_decks.append(deck)
+        lecture.source_ids = documents
+        source_ids.update(documents)
 
-    # Only fetch transcripts that will actually be displayed.
-    prefetch_related_objects([deck for lecture in lectures.values() for deck in lecture.slide_decks], "slides")
+    materials = course.documents.exclude(status=Document.Status.ARCHIVED).in_bulk(source_ids)
+    for lecture in page:
+        lecture.source_materials = [materials[pk] for pk in sorted(lecture.source_ids) if pk in materials]
+    prefetch_related_objects([deck for lecture in page for deck in lecture.slide_decks], "slides")
 
 
 @login_required
@@ -392,8 +375,7 @@ def generate_material(request, pk, *, enrich, upload_counted=False):
             messages.success(request, "Review the full outline and the placement of your existing content.")
             return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
         if report.get("proposals") or report.get("unassigned"):
-            messages.success(request, "Review the merged lecture before replacing your notes."
-                             if report.get("merge_lecture") else "Review the proposed improvements before adding them to your lectures.")
+            messages.success(request, "Review each revised lecture before replacing your notes.")
             return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{pk}")
         lectures, topics = len(report["lecture_ids"]), len(report["topic_ids"])
         if not (lectures or topics):
@@ -450,7 +432,7 @@ def approve_handout(request, course_id, document_id):
             proposals = review_proposals(course, report["proposals"], report.get("unassigned"))
             if report.get("unassigned") and proposal_digest(proposals) != request.POST.get("match_digest"):
                 raise ValidationError("Lecture matches changed. Review the latest suggestions before approving.")
-            apply_proposals(course, proposals)
+            apply_proposals(course, proposals, document.pk)
         except ValidationError as error:
             messages.error(request, error.messages[0])
             return redirect(reverse("courses:course_detail", args=[course.pk]) + f"#review-{document.pk}")

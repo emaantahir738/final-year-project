@@ -1,9 +1,7 @@
 """Teacher-only library. Only an explicit generation request starts AI processing."""
 import logging
 from itertools import batched
-from django.shortcuts import render
-from .forms import PowerPointUploadForm
-from django import forms
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -22,41 +20,13 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from apps.accounts.limits import retry_after
 from apps.ingestion.models import ProcessingJob
 from apps.ingestion.services.handouts import basic_outline, existing_handout, save_basic_outline
+from apps.ingestion.services.pptx_processor import save_pptx_presentation
 from apps.ingestion.services.validator import validate_pdf
-from .models import Course, Document
+from .forms import UploadForm
+from .models import Document, LecturePresentation
 from .permissions import managed_courses, require_active_course
-from django.core.exceptions import ValidationError
-from .models import LecturePresentation
-
-from apps.ingestion.services.pptx_processor import (
-    save_pptx_presentation
-)
 
 logger = logging.getLogger(__name__)
-
-
-class UploadForm(forms.Form):
-    course = forms.ModelChoiceField(queryset=Course.objects.none())
-    document_type = forms.ChoiceField(choices=Document.DocumentType.choices, label="Material type",
-                                      initial=Document.DocumentType.HANDOUT)
-    title = forms.CharField(max_length=255, required=False, label="Document title",
-                            help_text="Changing the material type resets this title. You can edit it afterward.")
-    file = forms.FileField(label="PDF file", max_length=255, widget=forms.FileInput(
-        attrs={"accept": ".pdf,application/pdf"},
-    ))
-
-    def __init__(self, *args, courses, **kwargs):
-        super().__init__(*args, **kwargs)
-        kind = self["document_type"].value()
-        if kind in Document.DocumentType.values:
-            self.initial.setdefault("title", Document.DocumentType(kind).label)
-        self.fields["course"].queryset = courses.filter(is_active=True)
-        self.fields["file"].help_text = (
-            f"Up to {settings.PDF_MAX_SIZE_MB} MB and {settings.PDF_MAX_PAGES} pages. "
-            "Password-protected PDFs are not supported."
-        )
-        for field in self.fields.values():
-            field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
 
 
 def library(user):
@@ -102,7 +72,7 @@ def document_list(request):
 
 def store_pdf(user, data):
     upload = data["file"]
-    metadata = validate_pdf(upload)
+    metadata = validate_pdf(upload, past_paper=data["document_type"] == Document.DocumentType.PAST_PAPER)
     document = Document(
         uploaded_by=user, title=data["title"] or Document.DocumentType(data["document_type"]).label,
         document_type=data["document_type"],
@@ -157,6 +127,8 @@ def store_pdf(user, data):
 
 def save_upload(request, form):
     if request.method == "POST" and form.is_valid():
+        if form.cleaned_data["document_type"] == Document.DocumentType.PPTX:
+            return save_slides(request, form)
         if (form.cleaned_data["document_type"] not in (Document.DocumentType.HANDOUT, Document.DocumentType.PAST_PAPER)
                 and retry_after("uploads", request.user.pk, settings.HANDOUTS_PER_DAY, 86400)):
             form.add_error(None, "Daily upload limit reached. Please try again tomorrow.")
@@ -205,33 +177,27 @@ def save_upload(request, form):
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def upload(request):
-    courses = managed_courses(request.user)
+def upload(request, legacy_slides=False):
+    data = request.POST if request.method == "POST" else None
+    files = request.FILES
+    # Support bookmarks and forms opened before the PowerPoint page was merged.
+    if legacy_slides and data is not None and "document_type" not in data:
+        data = data.copy()
+        data["document_type"] = Document.DocumentType.PPTX
+        files = {"file": files.get("presentation")}
+    default_type = Document.DocumentType.PPTX if legacy_slides else Document.DocumentType.HANDOUT
     form = UploadForm(
-        request.POST if request.method == "POST" else None, request.FILES or None,
-        courses=courses, initial={
+        data, files or None, courses=managed_courses(request.user), initial={
             "course": request.GET.get("course"),
-            "document_type": request.GET.get("type", Document.DocumentType.HANDOUT),
+            "document_type": request.GET.get("type", default_type),
+            "lecture_number": request.GET.get("lecture_number"),
         },
     )
-    form.fields["document_type"].choices = [
-
-        (value, label)
-
-        for value, label in form.fields[
-            "document_type"
-        ].choices
-
-        if value != Document.DocumentType.PPTX
-
-    ]
     response = save_upload(request, form)
     if response is not None:
         return response
-    return render(request, "courses/catalogue_form.html", {
-        "form": form, "page_title": "Upload material", "submit_label": "Upload material",
-        "form_description": "Past papers are sent as extracted text with lecture and topic titles to OpenAI for solved examples when lectures and API access are available. API charges may apply. Only upload papers you have permission to share.",
-        "cancel_url": reverse("courses:document_list"),
+    return render(request, "courses/material_upload.html", {
+        "form": form, "cancel_url": reverse("courses:document_list"),
     })
 
 
@@ -436,116 +402,43 @@ def delete(request, pk):
     except ProtectedError:
         messages.error(request, "This material has protected references and cannot be deleted.")
     return redirect("courses:document_detail", pk=pk)
-@login_required
-@require_http_methods(["GET", "POST"])
-def pptx_upload(request):
 
-    courses = managed_courses(
-        request.user
-    ).filter(is_active=True)
 
-    if request.method == "POST":
+def save_slides(request, form):
+    from .views import generate_material, presentation_location
 
-        form = PowerPointUploadForm(
-
-            request.POST,
-
-            request.FILES,
-
-            courses=courses
-
+    data = form.cleaned_data
+    try:
+        presentation, attached = save_pptx_presentation(
+            course=data["course"], uploaded_by=request.user, uploaded_file=data["file"],
+            lecture_number=data["lecture_number"], confirm_create_lecture=data["confirm_create_lecture"],
+            lecture_title=data["lecture_title"], validation_result=form.pptx_result,
         )
+    except ValidationError as error:
+        form.add_error(None, error.messages)
+        return None
+    except OSError:
+        form.add_error(None, "Unable to save the presentation.")
+        return None
 
-        if form.is_valid():
+    document = presentation.document
+    if not attached:
+        if document.status == Document.Status.PROCESSING:
+            messages.info(request, "These slides are being processed.")
+            return redirect("courses:document_detail", pk=document.pk)
+        if document.status == Document.Status.NEEDS_REVIEW and document.processing_version != "pptx-v1":
+            return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{document.pk}")
+        if request.POST.get("merge") != "yes" or document.status == Document.Status.READY:
+            messages.info(request, f"Opened the existing slides for Lecture {presentation.lecture.number}.")
+            return redirect(presentation_location(presentation))
 
-            try:
+    if request.POST.get("merge") == "yes":
+        return generate_material(request, document.pk, enrich=True)
 
-                presentation, attached = save_pptx_presentation(
-
-                    course=form.cleaned_data[
-                        "course"
-                    ],
-
-                    uploaded_by=request.user,
-
-                    uploaded_file=form.cleaned_data[
-                        "presentation"
-                    ],
-
-                    lecture_number=form.cleaned_data[
-                        "lecture_number"
-                    ],
-
-                    confirm_create_lecture=form.cleaned_data[
-                        "confirm_create_lecture"
-                    ],
-
-                    lecture_title=form.cleaned_data[
-                        "lecture_title"
-                    ],
-
-                    validation_result=form.pptx_result
-
-                )
-
-            except ValidationError as error:
-
-                form.add_error(
-                    None,
-                    error.messages
-                )
-
-            except OSError:
-
-                form.add_error(
-                    None,
-                    "Unable to save the presentation."
-                )
-
-            else:
-                from .views import generate_material, presentation_location
-
-                document = presentation.document
-                if not attached:
-                    if document.status == Document.Status.PROCESSING:
-                        messages.info(request, "These slides are being processed.")
-                        return redirect("courses:document_detail", pk=document.pk)
-                    if document.status == Document.Status.NEEDS_REVIEW and document.processing_version != "pptx-v1":
-                        return redirect(reverse("courses:course_detail", args=[document.course_id]) + f"#review-{document.pk}")
-                    if request.POST.get("merge") != "yes" or document.status == Document.Status.READY:
-                        messages.info(request, f"Opened the existing slides for Lecture {presentation.lecture.number}.")
-                        return redirect(presentation_location(presentation))
-
-                if request.POST.get("merge") == "yes":
-                    return generate_material(request, document.pk, enrich=True)
-
-                count = presentation.total_slides
-                label = "slide" if count == 1 else "slides"
-                messages.success(
-                    request,
-                    f"Added {count} {label} to Lecture {presentation.lecture.number}."
-                )
-                return redirect(presentation_location(presentation))
-
-    else:
-
-        form = PowerPointUploadForm(
-
-            courses=courses,
-
-            initial={
-
-                "course": request.GET.get(
-                    "course", ""
-                ),
-                "lecture_number": request.GET.get("lecture_number", ""),
-
-            }
-
-        )
-
-    return render(
+    count = presentation.total_slides
+    label = "slide" if count == 1 else "slides"
+    messages.success(
         request,
-        "courses/pptx_upload.html",
-        {"form": form}
+        f"Added {count} {label} to Lecture {presentation.lecture.number}."
     )
+    return redirect(presentation_location(presentation))

@@ -30,7 +30,7 @@ def calculate_file_hash(uploaded_file):
         uploaded_file.seek(0)
 
 
-def validate_pdf(uploaded_file):
+def validate_pdf(uploaded_file, *, past_paper=False):
     """
     Validate PDF format, size, structure and page count.
 
@@ -58,9 +58,10 @@ def validate_pdf(uploaded_file):
             )
 
         # Check 3: File size
-        if uploaded_file.size > settings.PDF_MAX_SIZE_MB * 1024 * 1024:
+        max_size = settings.PAST_PAPER_MAX_SIZE_MB if past_paper else settings.PDF_MAX_SIZE_MB
+        if uploaded_file.size > max_size * 1024 * 1024:
             raise ValidationError(
-                f"PDF file size must not exceed {settings.PDF_MAX_SIZE_MB} MB.",
+                f"PDF file size must not exceed {max_size} MB.",
                 code="file_too_large"
             )
 

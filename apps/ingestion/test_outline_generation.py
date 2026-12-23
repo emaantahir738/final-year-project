@@ -15,7 +15,7 @@ from apps.accounts.tests.support import AccountTestCase, Role, make_account
 from apps.courses.models import Course, Document, LecturePresentation
 from apps.ingestion.models import DocumentPage, PageSegment, MappingRevision
 from .services.handouts import MergedLesson, Outline
-from .test_handouts import handout
+from .test_handouts import handout, merged_response
 
 
 def numbered_pdf(omit=None):
@@ -472,18 +472,19 @@ class OutlineGenerationTests(AccountTestCase):
         self.assertEqual(self.course.lectures.get(), original)
 
     def test_topic_only_changes_and_repeat_review(self):
+        self.parse.side_effect = merged_response
         self.client.post(self.generate)
         first = self.doc.processing_jobs.get()
         self.client.post(self.approve, {"job": first.pk, "reviewed": "yes"})
         self.course.lectures.get(title="Loops").topics.get(title="While").delete()
         self.client.post(self.generate)
         second = self.doc.processing_jobs.order_by("-pk").first()
-        self.parse.assert_called_once()
+        self.assertEqual(self.parse.call_count, 2)
         self.assertEqual(second.processing_report["source_job_id"], first.pk)
         self.assertNotIn("draft", second.processing_report)
         self.assertEqual(second.processing_report["lecture_ids"], [])
-        self.assertEqual(second.processing_report["proposals"][0]["topics"][0]["title"], "While")
-        self.assertContains(self.client.get(self.detail), "Approve improvements", count=1)
+        self.assertIn("Repeat while a condition holds.", second.processing_report["proposals"][0]["notes"])
+        self.assertContains(self.client.get(self.detail), "Approve merged lecture", count=1)
         self.client.post(self.approve, {"job": first.pk, "reviewed": "yes"})
         self.doc.refresh_from_db()
         self.assertEqual(self.doc.status, Document.Status.NEEDS_REVIEW)
@@ -559,14 +560,15 @@ class OutlineGenerationTests(AccountTestCase):
             ]},
         ])
         self.upload = reverse("courses:upload_handout", args=[self.course.pk])
+        self.parse.side_effect = merged_response
         return self.course.lectures.get(title="Loops")
 
     def test_handout_enriches_only_after_approval(self):
         lecture = self.prepare_enrichment()
         response = self.client.post(self.upload, {"handout": handout()}, follow=True)
-        self.assertContains(response, "Approve improvements")
+        self.assertContains(response, "Approve merged lectures")
         self.assertContains(response, "Slicing")
-        self.assertIn("Loops", self.parse.call_args.kwargs["input"])
+        self.assertIn("Loops", self.parse.call_args_list[1].kwargs["input"])
         self.assertEqual(self.course.lectures.count(), 2)
         self.assertEqual(lecture.topics.count(), 2)
         doc = self.course.documents.get(document_type="handout")
@@ -575,15 +577,15 @@ class OutlineGenerationTests(AccountTestCase):
         self.client.post(approve, {"job": job.pk})
         lecture.refresh_from_db()
         self.assertEqual(lecture.description, "Iteration")
-        lecture.topics.filter(title="For").update(description="Teacher correction")
         self.client.post(approve, {"job": job.pk, "reviewed": "yes"})
         lecture.refresh_from_db()
-        self.assertEqual(lecture.description, "Iteration\n\nA loop repeats instructions.")
-        self.assertEqual(lecture.topics.get(title="For").description,
-                         "Teacher correction\n\nFor example, count from one to five.")
-        self.assertTrue(lecture.topics.get(title="Break").is_verified)
+        self.assertIn("Exit the loop early.", lecture.description)
+        self.assertNotIn("Slicing", lecture.description)
+        self.assertEqual(lecture.topics.get(title="For").description, "Count iterations.")
+        self.assertIn("Slicing", self.course.lectures.get(title="Lists").description)
+        self.assertNotContains(self.client.get(self.detail), "<h6>Topics</h6>")
         self.assertEqual(self.course.lectures.count(), 2)
-        self.assertEqual(lecture.topics.count(), 3)
+        self.assertEqual(lecture.topics.count(), 2)
         doc.refresh_from_db()
         self.assertEqual(doc.status, Document.Status.READY)
 
@@ -602,10 +604,10 @@ class OutlineGenerationTests(AccountTestCase):
         with override_settings(HANDOUT_QUEUE=True):
             self.client.post(url)
             call_command("process_handouts", once=True)
-        self.assertContains(self.client.get(self.detail), "Approve improvements")
+        self.assertContains(self.client.get(self.detail), "Approve merged lectures")
         approve = reverse("courses:approve_handout", args=[self.course.pk, doc.pk])
         self.client.post(approve, {"job": doc.processing_jobs.get().pk, "discard": "yes"})
-        self.assertNotContains(self.client.get(self.detail), "Approve improvements")
+        self.assertNotContains(self.client.get(self.detail), "Approve merged lectures")
         lecture.refresh_from_db()
         self.assertEqual(lecture.description, "Iteration")
         self.assertEqual(lecture.topics.count(), 2)
@@ -629,15 +631,16 @@ class OutlineGenerationTests(AccountTestCase):
         doc = self.course.documents.get(document_type="pptx")
         self.assertContains(self.client.get(response.url), "Improve existing lectures")
         self.client.post(reverse("courses:enrich_lectures", args=[doc.pk]))
-        prompt = self.parse.call_args.kwargs["input"]
+        prompt = self.parse.call_args_list[1].kwargs["input"]
         self.assertIn("For loop example", prompt)
         self.assertIn("Lists", prompt)
         self.assertIn(f"Primary lecture: {lecture.number}", prompt)
-        self.assertContains(self.client.get(self.detail), "Approve improvements")
+        self.assertContains(self.client.get(self.detail), "Approve merged lectures")
         self.assertEqual(self.course.lectures.count(), 2)
 
     def merge_slides(self, *, incomplete=False):
         lecture = self.prepare_enrichment()
+        self.parse.side_effect = None
         deck = Presentation()
         deck.slides.add_slide(deck.slide_layouts[0]).shapes.title.text = "Counting from one to five"
         data = BytesIO()
@@ -690,6 +693,67 @@ class OutlineGenerationTests(AccountTestCase):
         self.assertEqual(lecture.topics.count(), 2)
         self.assertEqual(self.course.lectures.get(title="Lists").description, "Ordered collections")
 
+    def test_handout_after_slides_integrates_both_topics_in_one_revision(self):
+        lecture, deck, _ = self.merge_slides()
+        self.client.post(reverse("courses:approve_handout", args=[self.course.pk, deck.pk]),
+                         {"job": deck.processing_jobs.get().pk, "reviewed": "yes"})
+        lecture.refresh_from_db()
+        self.parse.reset_mock()
+        self.parse.side_effect = merged_response
+        self.parse.return_value.output_parsed = Outline(lectures=[
+            {"title": "Loops", "description": "Counting", "topics": [
+                {"title": "For", "description": "Count from zero to four."},
+            ]},
+            {"title": "Lecture 1: Loops", "description": "Conditions", "topics": [
+                {"title": "While", "description": "Test the condition before each step."},
+            ]},
+        ])
+        self.client.post(self.upload, {"handout": handout()})
+        self.assertEqual(self.parse.call_count, 2)
+        payload = json.loads(self.parse.call_args.kwargs["input"])
+        self.assertEqual(payload["lecture"]["notes"], lecture.description)
+        self.assertEqual(len(payload["material"]["topics"]), 2)
+        doc = self.course.documents.get(document_type="handout")
+        response = self.client.post(reverse("courses:approve_handout", args=[self.course.pk, doc.pk]),
+                                    {"job": doc.processing_jobs.get().pk, "reviewed": "yes"}, follow=True)
+        lesson = response.context["lectures"][0]
+        self.assertEqual(lesson.visible_topics, [])
+        self.assertEqual(len(lesson.merged_topics), 2)
+        self.assertEqual(lesson.slide_decks, [])
+        self.assertContains(response, reverse("courses:document_detail", args=[deck.pk]))
+        self.assertContains(response, "Count from zero to four.", count=1)
+        self.assertContains(response, "Test the condition before each step.", count=1)
+        self.assertNotContains(response, "Counting from one to five")
+        self.assertTrue(lesson.description.endswith("What changes?"))
+
+    def test_incomplete_second_merge_leaves_no_partial_review(self):
+        self.prepare_enrichment()
+
+        def incomplete(**kwargs):
+            if kwargs["text_format"] is MergedLesson and json.loads(kwargs["input"])["lecture"]["number"] == 2:
+                return Mock(status="incomplete", output_parsed=None)
+            return merged_response(**kwargs)
+
+        self.parse.side_effect = incomplete
+        response = self.client.post(self.upload, {"handout": handout()}, follow=True)
+        self.assertContains(response, "merged lecture was incomplete")
+        self.assertFalse(self.course.documents.filter(document_type="handout").exists())
+        self.assertEqual(self.course.lectures.get(number=1).description, "Iteration")
+        self.assertEqual(self.course.lectures.get(number=2).description, "Ordered collections")
+
+    def test_topic_edit_blocks_all_handout_replacements(self):
+        lecture = self.prepare_enrichment()
+        self.client.post(self.upload, {"handout": handout()})
+        doc = self.course.documents.get(document_type="handout")
+        other = self.course.lectures.get(title="Lists")
+        other.topics.update(description="Teacher correction")
+        response = self.client.post(reverse("courses:approve_handout", args=[self.course.pk, doc.pk]),
+                                    {"job": doc.processing_jobs.get().pk, "reviewed": "yes"}, follow=True)
+        self.assertContains(response, "changed during review")
+        lecture.refresh_from_db()
+        self.assertEqual(lecture.description, "Iteration")
+        self.assertEqual(other.topics.get().description, "Teacher correction")
+
     def test_merge_rejects_concurrent_edits(self):
         lecture, doc, _ = self.merge_slides()
         lecture.description = "New teacher notes"
@@ -726,10 +790,11 @@ class OutlineGenerationTests(AccountTestCase):
         self.client.post(reverse("courses:approve_handout", args=[self.course.pk, doc.pk]), {
             "job": doc.processing_jobs.get().pk, "reviewed": "yes",
         })
-        self.assertTrue(self.course.lectures.filter(topics__description__contains="Final section").exists())
+        self.assertTrue(self.course.lectures.filter(description__contains="Final section").exists())
         self.assertEqual(self.course.lectures.count(), 2)
 
     def test_unmatched_section_splits_topics_by_existing_notes(self):
+        self.parse.side_effect = merged_response
         first = self.course.lectures.create(number=1, title="Language", description="Compiler syntax")
         second = self.course.lectures.create(number=2, title="Hardware")
         topic = second.topics.create(title="Operations", description="Bitwise operators shift binary digits.")
@@ -747,8 +812,12 @@ class OutlineGenerationTests(AccountTestCase):
         doc = self.course.documents.get(document_type="handout")
         job = doc.processing_jobs.get()
         self.client.post(reverse("courses:approve_handout", args=[self.course.pk, doc.pk]), {"job": job.pk, "reviewed": "yes"})
-        self.assertTrue(first.topics.filter(title="Translation").exists())
-        self.assertTrue(second.topics.filter(title="Shifting").exists())
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertIn("Translation", first.description)
+        self.assertIn("Shifting", second.description)
+        self.assertFalse(first.topics.exists())
+        self.assertEqual(second.topics.get(), topic)
         self.assertEqual(self.course.lectures.count(), 2)
 
     def test_powerpoint_automatically_selects_lecture_from_slides(self):

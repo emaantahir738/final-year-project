@@ -1,4 +1,4 @@
-"""Stage supplementary notes separately until a teacher approves the additions."""
+"""Match uploaded material to lectures and apply reviewed changes."""
 import json
 from collections import Counter, defaultdict
 from hashlib import sha256
@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from apps.courses.models import Document, Topic, normalize_title
 from .lecture_matching import LectureMatcher
-from .english import ENGLISH_ONLY, require_english
+from .english import ENGLISH_ONLY, require_english, solution_prose
 
 
 INSTRUCTIONS = ENGLISH_ONLY + (
@@ -21,10 +21,11 @@ INSTRUCTIONS = ENGLISH_ONLY + (
     "topic titles whenever possible. Never create a lecture. A genuinely new topic may be "
     "included under a relevant existing lecture. When headings differ, choose the closest "
     "existing lecture for each topic by meaning. Separate topics with different destinations. "
-    "Do not output [Unmatched] or ask the teacher to assign a lecture. Write supplementary notes "
-    "grounded in the supplied material. Give a concise lecture insight and "
-    "explain each topic clearly with relevant examples or worked steps. Preserve conditions, "
-    "formulas and page or slide references. Skip boilerplate. Return plain text."
+    "Do not output [Unmatched] or ask the teacher to assign a lecture. Extract the teaching "
+    "material for each destination. Write for students, without directions to the teacher. "
+    "Explain each topic clearly. Include the actual inputs, calculations, boundary cases and "
+    "results of worked examples so they can be taught without the original file. Preserve "
+    "conditions, formulas, code and page or slide references. Skip boilerplate. Return plain text."
 )
 
 
@@ -59,10 +60,9 @@ def supplement(current, addition):
     return f"{current}\n\n{addition}" if current else addition
 
 
-def propose(course, drafts):
+def match_drafts(lectures, drafts):
     by_title = defaultdict(set)
     topics = {}
-    lectures = list(targets(course).prefetch_related("topics"))
     for lecture in lectures:
         for label in (lecture.title, f"Lecture {lecture.number}: {lecture.title}"[:255]):
             by_title[normalize_title(label)].add(lecture)
@@ -86,7 +86,7 @@ def propose(course, drafts):
             add_topic(change, topics, item.title, item.description)
     if unresolved:
         match_sections(lectures, topics, changes, unresolved)
-    return {"lecture_ids": [], "topic_ids": [], "proposals": finish(changes)}
+    return finish(changes)
 
 
 def new_change(lecture):
@@ -169,7 +169,7 @@ def proposal_digest(proposals):
 
 
 @transaction.atomic
-def apply_proposals(course, proposals):
+def apply_proposals(course, proposals, document_id):
     """The caller holds the course lock. Never replace edits made during review."""
     stale = "The lecture or topic changed during review. Reprocess this material before approving."
     ids = [item["id"] for item in proposals]
@@ -187,7 +187,7 @@ def apply_proposals(course, proposals):
                 raise ValidationError(stale)
             existing_keys = {(item["paper_hash"], item["question"]) for item in lecture.solved_examples}
             for example in change["examples"]:
-                require_english([example["steps"], example["answer"]])
+                require_english(solution_prose(example["question"], example["steps"], example["answer"]))
                 if (example["paper_hash"], example["question"]) not in existing_keys:
                     lecture.solved_examples.append(example)
             lecture.updated_at = timezone.now()
@@ -197,10 +197,11 @@ def apply_proposals(course, proposals):
             if change["original"] != lesson_source(lecture, existing[lecture.pk].values()):
                 raise ValidationError(stale)
             require_english(change["notes"])
-            lecture.description = change["notes"]
+            lecture.merge_notes(change["notes"], existing[lecture.pk].values(), document_id)
             lecture.updated_at = timezone.now()
             summaries.append(lecture)
             continue
+        # Reviews created before full-lecture merging showed individual additions.
         require_english([lecture.title, lecture.description, change["notes"], change["topics"]])
         if change["notes"]:
             lecture.description = supplement(lecture.description, change["notes"])
@@ -224,6 +225,6 @@ def apply_proposals(course, proposals):
                 updates.append(topic)
             else:
                 raise ValidationError(stale)
-    course.lectures.bulk_update(summaries, ["description", "solved_examples", "updated_at"])
+    course.lectures.bulk_update(summaries, ["description", "merged_sources", "solved_examples", "updated_at"])
     Topic.objects.bulk_update(updates, ["description", "updated_at"])
     Topic.objects.bulk_create(additions, batch_size=200)

@@ -2,6 +2,7 @@ from django.urls import reverse
 
 from apps.accounts.tests.support import AccountTestCase, Role, make_account
 from apps.courses.models import Course, Lecture, Topic
+from apps.courses.validators import is_english
 
 
 class LectureLanguageTests(AccountTestCase):
@@ -47,3 +48,15 @@ class LectureLanguageTests(AccountTestCase):
         })
         self.assertRedirects(response, reverse("courses:course_detail", args=[self.course.pk]))
         self.assertEqual(self.course.lectures.get(number=2).description, description)
+
+    def test_cs_notation_is_not_classified_as_prose(self):
+        for text in (
+            "0x22F220 + 0x04 = 0x22F224", "0xDEAD'BEEFULL", "0x1.fp+3", "0b1010",
+            "22f220₁₆", "ffh", "ABCD_16", "a1B2c3", "deadbeef",
+            "ASCII NUL", r"Null terminator ('\0')", r"'\xFF'", "char name[] = “Adeel”;",
+            "int array[1000] declares 1000 integers.", "std::streampos", "ios::in",
+            "int add(int*); add(&x);", "std::cout << std::hex << *ptr;", "RAND_MAX",
+            "α ≤ β && x != 0", "O(n²)", "πr²", "A → B", "a[i] ^= 0xFF;",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(is_english(text))

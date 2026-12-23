@@ -53,6 +53,29 @@ class MaterialTests(AccountTestCase):
         self.document = Document.objects.get()
         self.assertRedirects(response, self.url("detail"))
 
+    def test_single_upload_entry_for_all_material_types(self):
+        library = self.client.get(self.library, {"course": self.course.pk})
+        self.assertContains(library, "Upload Material", count=1)
+        self.assertNotContains(library, "Upload PowerPoint")
+        url = f"{self.upload_url}?course={self.course.pk}"
+        self.assertContains(library, f'href="{url}"')
+        page = self.client.get(url)
+        self.assertEqual(page.context["form"]["course"].value(), str(self.course.pk))
+        self.assertContains(page, 'type="file"', count=1)
+        self.assertContains(page, 'accept=".pdf,application/pdf"')
+        for kind, label in Document.DocumentType.choices:
+            self.assertContains(page, f'value="{kind}"')
+            self.assertContains(page, label)
+
+    def test_mismatched_file_types_cannot_bypass_validation(self):
+        for kind, name in [("pptx", "notes.pdf"), ("handout", "slides.pptx")]:
+            response = self.client.post(self.upload_url, {
+                "course": self.course.pk, "document_type": kind, "file": SimpleUploadedFile(name, self.pdf),
+            })
+            self.assertIn("file", response.context["form"].errors)
+            self.assertEqual(response.context["form"]["document_type"].value(), kind)
+        self.assertFalse(Document.objects.exists())
+
     def test_document_title_defaults_and_custom_title(self):
         self.assertContains(self.client.get(self.upload_url), 'value="Handouts"')
         for kind, label in Document.DocumentType.choices:
@@ -96,7 +119,7 @@ class MaterialTests(AccountTestCase):
         self.assertEqual(Document.objects.count(), 2)
         self.assertEqual(len(list(self.folder.rglob("*.pdf"))), 2)
 
-    @override_settings(PDF_MAX_PAGES=1, PDF_MAX_SIZE_MB=1)
+    @override_settings(PDF_MAX_PAGES=1, PAST_PAPER_MAX_SIZE_MB=1)
     def test_invalid_documents_are_not_stored(self):
         for name, data in [
             ("fake.pdf", b"not a pdf"), ("empty.pdf", b""), ("wrong.txt", self.pdf),

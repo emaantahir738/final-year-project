@@ -2,10 +2,12 @@ import re
 from pathlib import Path
 
 from django import forms
+from django.conf import settings
 from apps.ingestion.services.pptx_validator import validate_pptx
 
 from .models import (
     Course,
+    Document,
     Lecture,
     Topic,
     normalize_title,
@@ -171,84 +173,63 @@ class TopicForm(BaseCatalogueForm):
             )
 
         return title
-class PowerPointUploadForm(forms.Form):
 
-    course = forms.ModelChoiceField(
-        queryset=Course.objects.none(),
-        label="Select Course",
-        widget=forms.Select(
-            attrs={"class": "form-select"}
-        )
-    )
 
+class UploadForm(forms.Form):
+    course = forms.ModelChoiceField(queryset=Course.objects.none())
+    document_type = forms.ChoiceField(choices=Document.DocumentType.choices, label="Material type",
+                                      initial=Document.DocumentType.HANDOUT)
+    title = forms.CharField(max_length=255, required=False, label="Document title",
+                            help_text="Changing the material type resets this title. You can edit it afterward.")
+    file = forms.FileField(label="Material file", max_length=255, widget=forms.FileInput())
     lecture_number = forms.IntegerField(
-        label="Lecture Number",
-        required=False,
-        min_value=1,
-        max_value=2147483647,
-        widget=forms.NumberInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "e.g. 5"
-            }
-        )
+        required=False, min_value=1, max_value=2147483647,
+        help_text="Choose an existing lecture or leave blank to match by filename or slide text. "
+                  "For example, Lec05.pptx selects Lecture 5.",
     )
+    confirm_create_lecture = forms.BooleanField(required=False, label="Create the first lecture in this course")
+    lecture_title = forms.CharField(max_length=255, required=False, label="New lecture title",
+                                    help_text="Required only when creating the first lecture.")
 
-    presentation = forms.FileField(
-        label="PowerPoint Presentation",
-        widget=forms.ClearableFileInput(
-            attrs={
-                "class": "form-control",
-                "accept": ".ppt,.pptx"
-            }
-        )
-    )
-
-    confirm_create_lecture = forms.BooleanField(
-        label="Create lecture if it does not exist",
-        required=False,
-        widget=forms.CheckboxInput(
-            attrs={"class": "form-check-input"}
-        )
-    )
-
-    lecture_title = forms.CharField(
-        label="New Lecture Title",
-        max_length=255,
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": "form-control",
-                "placeholder": "Enter new lecture title"
-            }
-        )
-    )
-
-    def __init__(self, *args, courses=None, **kwargs):
-
+    def __init__(self, *args, courses, **kwargs):
         super().__init__(*args, **kwargs)
+        kind = self["document_type"].value()
+        if kind in Document.DocumentType.values:
+            self.initial.setdefault("title", Document.DocumentType(kind).label)
+        self.fields["course"].queryset = courses.filter(is_active=True)
+        self.fields["file"].widget.attrs["accept"] = (
+            ".ppt,.pptx" if kind == Document.DocumentType.PPTX else ".pdf,application/pdf"
+        )
+        self.fields["file"].help_text = (
+            f"Up to {settings.PAST_PAPER_MAX_SIZE_MB} MB for past papers or {settings.PDF_MAX_SIZE_MB} MB "
+            f"for other PDFs. Maximum {settings.PDF_MAX_PAGES} pages. "
+            "Password-protected PDFs are not supported."
+        )
+        for field in self.fields.values():
+            field.widget.attrs["class"] = "form-select" if isinstance(field.widget, forms.Select) else "form-control"
+        self.fields["confirm_create_lecture"].widget.attrs["class"] = "form-check-input"
+        if self.is_bound:
+            # Keep fields from another material type out of validation.
+            self.data = self.data.copy()
+            if kind == Document.DocumentType.PPTX:
+                self.data.pop("title", None)
+            else:
+                for name in ("lecture_number", "confirm_create_lecture", "lecture_title"):
+                    self.data.pop(name, None)
 
-        self.lecture_exists = False
-
-        if courses is not None:
-
-            self.fields["course"].queryset = courses
-
-    def clean_presentation(self):
-
-        file = self.cleaned_data["presentation"]
-
-        self.pptx_result = validate_pptx(file)
+    def clean_file(self):
+        file = self.cleaned_data["file"]
+        if self.cleaned_data.get("document_type") == Document.DocumentType.PPTX:
+            self.pptx_result = validate_pptx(file)
         return file
 
     def clean(self):
-
         cleaned_data = super().clean()
-
+        if cleaned_data.get("document_type") != Document.DocumentType.PPTX:
+            return cleaned_data
         course = cleaned_data.get("course")
-
         lecture_number = cleaned_data.get("lecture_number")
-        presentation = cleaned_data.get("presentation")
+        presentation = cleaned_data.get("file")
         if presentation and "lecture_number" not in self.errors:
             numbers = {
                 int(value) for value in re.findall(
@@ -259,7 +240,7 @@ class PowerPointUploadForm(forms.Form):
             # A reused deck can still carry the original lecture number in its name.
             # An explicit destination takes precedence for a known file.
             known = course and course.documents.filter(
-                document_type="pptx", file_hash=self.pptx_result["file_hash"],
+                document_type=Document.DocumentType.PPTX, file_hash=self.pptx_result["file_hash"],
             )
             if not lecture_number:
                 if course and known.filter(lecture_presentation__lecture__course=course).exists():
@@ -274,39 +255,12 @@ class PowerPointUploadForm(forms.Form):
                 self.add_error("lecture_number", "The file name indicates a different lecture. Check the number or rename the file.")
                 return cleaned_data
 
-        confirm_create = cleaned_data.get(
-            "confirm_create_lecture"
-        )
-
-        lecture_title = cleaned_data.get(
-            "lecture_title"
-        )
-
-        if course and lecture_number:
-
-            self.lecture_exists = Lecture.objects.filter(
-                course=course,
-                number=lecture_number
-            ).exists()
-
-            if not self.lecture_exists:
-                if course.lectures.exists():
-                    self.add_error("lecture_number", "Select an existing lecture number or add the lecture to the course first.")
-                    return cleaned_data
-
-                if not confirm_create:
-
-                    self.add_error(
-                        "confirm_create_lecture",
-                        "This lecture does not exist. "
-                        "Please confirm its creation."
-                    )
-
-                if not lecture_title:
-
-                    self.add_error(
-                        "lecture_title",
-                        "Please enter a title for the new lecture."
-                    )
-
+        if course and lecture_number and not course.lectures.filter(number=lecture_number).exists():
+            if course.lectures.exists():
+                self.add_error("lecture_number", "Select an existing lecture number or add the lecture to the course first.")
+                return cleaned_data
+            if not cleaned_data.get("confirm_create_lecture"):
+                self.add_error("confirm_create_lecture", "This lecture does not exist. Please confirm its creation.")
+            if not cleaned_data.get("lecture_title"):
+                self.add_error("lecture_title", "Please enter a title for the new lecture.")
         return cleaned_data

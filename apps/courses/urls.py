@@ -10,6 +10,7 @@ urlpatterns = [
     path("mcqs/", mcqs.bank, name="mcqs"),
     path("<int:course_id>/mcqs/", mcqs.bank, name="course_mcqs"),
     path("<int:course_id>/mcqs/<int:lecture_id>/", mcqs.bank, name="lecture_mcqs"),
+    path("<int:course_id>/mcqs/<int:lecture_id>/approve-all/", mcqs.approve_all, name="approve_all_mcqs"),
     path("mcqs/<int:pk>/review/", mcqs.review, name="review_mcq"),
     path("materials/<int:pk>/create-content/", views.create_outline_content, name="create_outline_content"),
     path("<int:course_id>/outlines/", outlines.course_outlines, name="course_outlines"),
@@ -18,11 +19,7 @@ urlpatterns = [
     path("materials/<int:pk>/outlines/<int:version>/export/", outlines.download, name="outline_export"),
     path("materials/", materials.document_list, name="document_list"),
     path("materials/upload/", materials.upload, name="material_upload"),
-    path(
-    "materials/pptx/upload/",
-    materials.pptx_upload,
-    name="pptx_upload"
-),
+    path("materials/pptx/upload/", materials.upload, {"legacy_slides": True}, name="pptx_upload"),
     path("materials/<int:pk>/", materials.detail, name="document_detail"),
     path("materials/<int:pk>/enrich/", views.enrich_lectures, name="enrich_lectures"),
     path("materials/<int:pk>/preview/", materials.serve, name="document_preview"),

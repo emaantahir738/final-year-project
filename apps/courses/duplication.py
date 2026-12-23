@@ -33,6 +33,7 @@ def copy_course(source, destination, user):
         copies = Lecture.objects.bulk_create([
             Lecture(course=destination, number=item.number, title=item.title,
                     description=item.description, solved_examples=item.solved_examples, discovery_source=item.discovery_source,
+                    merged_sources={**item.merged_sources, "documents": []} if item.merged_sources else {},
                     is_verified=item.is_verified, from_outline=item.from_outline)
             for item in group
         ])
