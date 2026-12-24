@@ -12,6 +12,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from apps.courses.enrollments import available_courses
+from apps.quizzes.services import dashboard_summary
 from .decorators import student_required, teacher_required
 from .forms import ProfileEditForm, StudentRegistrationForm
 from .models import UserProfile
@@ -83,9 +85,12 @@ def dashboard(request):
 @student_required
 @require_GET
 def student_dashboard(request):
-    modules = ("Ask a Question", "Practice Quizzes", "Performance Analytics", "Weak Topics",
+    modules = ("My Active Courses", "Enrollment", "Ask a Question", "Practice Quizzes", "Performance Analytics", "Weak Topics",
                "Exam Topic Priorities", "Study Recommendations")
-    return render(request, "accounts/student_dashboard.html", {"modules": modules})
+    return render(request, "accounts/student_dashboard.html", {
+        "modules": modules, "quizzes": dashboard_summary(request.user),
+        "active_course_count": available_courses(request.user).count(),
+    })
 
 
 
@@ -96,6 +101,7 @@ def teacher_dashboard(request):
         "Course Management",
         "Course Material Management",
         "MCQs Management",
+        "Enrollment Management",
         "Student Performance",
         "Feedback Moderation",
         "Past-Paper Analysis",

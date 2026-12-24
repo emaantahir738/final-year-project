@@ -10,7 +10,16 @@
 <ul class="modules">
   {% for module in modules %}
     <li>
-      {% if module == 'Course Management' %}
+      {% if module == 'My Active Courses' %}
+        {% url 'courses:my_courses' as my_courses_url %}
+        {% include 'includes/module_link.html' with destination=my_courses_url icon='bi-journals' course_count=active_course_count %}
+      {% elif module == 'Enrollment' %}
+        {% url 'courses:student_enrollment' as student_enrollment_url %}
+        {% include 'includes/module_link.html' with destination=student_enrollment_url icon='bi-person-plus' %}
+      {% elif module == 'Practice Quizzes' %}
+        {% url 'quizzes:configure' as quizzes_url %}
+        {% include 'includes/module_link.html' with destination=quizzes_url icon='bi-ui-checks' summary=quizzes %}
+      {% elif module == 'Course Management' %}
         {% include 'includes/module_link.html' with destination=course_management_url icon='bi-journal-bookmark-fill' %}
       {% elif module == 'Course Material Management' %}
         {% url 'courses:document_list' as materials_url %}
@@ -18,6 +27,9 @@
       {% elif module == 'MCQs Management' %}
         {% url 'courses:mcqs' as mcqs_url %}
         {% include 'includes/module_link.html' with destination=mcqs_url icon='bi-list-check' %}
+      {% elif module == 'Enrollment Management' %}
+        {% url 'courses:enrollment_management' as enrollment_url %}
+        {% include 'includes/module_link.html' with destination=enrollment_url icon='bi-people-fill' %}
       {% else %}
         <i class="bi bi-clock" aria-hidden="true"></i>
         <strong>{{ module }}</strong>

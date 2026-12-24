@@ -1,0 +1,17 @@
+{% extends "quizzes/base.html" %}
+{% block title %}Answer feedback{% endblock %}
+{% block content %}
+<section class="panel">
+  {% include "quizzes/progress.html" %}
+  <h2 class="visually-hidden">Answer feedback</h2>
+  {% include "quizzes/review.html" %}
+  <div class="actions">
+    {% if attempt.status == "completed" %}
+      <a class="btn btn-primary" href="{% url 'quizzes:results' attempt.pk %}">View results</a>
+    {% else %}
+      <a class="btn btn-primary" href="{% url 'quizzes:attempt' attempt.pk %}">Next Question</a>
+      <a href="{% url 'quizzes:history' %}">Finish later</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

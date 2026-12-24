@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{% if enrollment_tab %}Enrollment{% else %}My Active Courses{% endif %}{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="accounts:student_dashboard" label="Student Dashboard" only %}
+{% endblock %}
+{% block content %}
+<header class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-4">
+  <h1 class="mb-0">{% if enrollment_tab %}Enrollment{% else %}My Active Courses{% endif %}</h1>
+  {% if not enrollment_tab %}<a href="{% url 'quizzes:history' %}" class="btn btn-outline-secondary">Quiz history</a>{% endif %}
+</header>
+
+{% if enrollment_tab %}
+<section class="card p-3 p-md-4 mb-4" aria-labelledby="join-heading">
+  <h2 id="join-heading" class="h4">Join a course</h2>
+  <p class="text-secondary">Enter the course ID and case-sensitive join key from your teacher.</p>
+  <form method="post" action="{% url 'courses:student_enrollment' %}">
+    {% csrf_token %}
+    {% for error in join_form.non_field_errors %}<p class="alert alert-danger" role="alert">{{ error }}</p>{% endfor %}
+    <div class="row g-3 align-items-end">
+      {% for field in join_form %}
+        <div class="col-md">
+          <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          <div class="text-danger">{{ field.errors }}</div>
+        </div>
+      {% endfor %}
+      <div class="col-md-auto"><button class="btn btn-primary" type="submit">Join course</button></div>
+    </div>
+  </form>
+</section>
+<h2 class="h4 mb-3">Enrollment history</h2>
+{% endif %}
+<div class="row g-3">
+  {% for enrollment in page %}
+    {% with course=enrollment.course %}
+      <div class="col-md-6 col-xl-4">
+        <article id="course-{{ course.pk }}" class="card h-100 p-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <strong class="role">{{ course.code }}</strong>
+            <span class="badge {% if enrollment.status == 'ACTIVE' %}bg-success{% else %}bg-secondary{% endif %}">{{ enrollment.get_status_display }} enrollment</span>
+          </div>
+          <h2 class="h5">{{ course.title }}</h2>
+          <p>{{ course.lecture_list|length }} lecture{{ course.lecture_list|length|pluralize }} &middot; {{ enrollment.approved_count }} approved MCQ{{ enrollment.approved_count|pluralize }}</p>
+          {% if not course.is_active %}
+            <p class="text-secondary mt-auto mb-0">This course is archived.</p>
+          {% elif enrollment.status == "INACTIVE" %}
+            <p class="text-secondary mt-auto mb-0">Ask your teacher to reactivate your enrollment. Completed results are still in quiz history.</p>
+          {% elif not enrollment_tab %}
+            {% if course.lecture_list %}
+              <details class="mb-4">
+                <summary class="fw-semibold">Available lectures</summary>
+                <ul class="mt-2 ps-3">
+                  {% for lecture in course.lecture_list %}
+                    <li class="text-break">{{ lecture.number }} &middot; {{ lecture.title }}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% endif %}
+            {% if enrollment.approved_count %}
+              <a href="{% url 'quizzes:configure' %}?course={{ course.pk }}" class="btn btn-primary mt-auto">Start Practice Quiz</a>
+            {% else %}
+              <p class="text-secondary mt-auto mb-0">Practice quizzes will be available when your teacher approves questions.</p>
+            {% endif %}
+          {% endif %}
+        </article>
+      </div>
+    {% endwith %}
+  {% empty %}
+    <div class="col-12"><p class="card p-4">You have no courses to display.</p></div>
+  {% endfor %}
+</div>
+{% include "courses/pagination.html" %}
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "quizzes/base.html" %}
+{% block title %}Quiz history{% endblock %}
+{% block content %}
+<h1>Quiz history</h1>
+{% for attempt in page %}
+  <article class="panel p-4 mb-3">
+    <p class="quiz-meta">{{ attempt.get_status_display }} &middot; Started {{ attempt.started_at|date:"M j, Y H:i T" }}</p>
+    <h2 class="h5">{{ attempt.course }}</h2>
+    <p>{% include "quizzes/coverage.html" %} &middot; {{ attempt.answered }} of {{ attempt.total_questions }} answered</p>
+    {% if attempt.completed_at %}<p>Completed {{ attempt.completed_at|date:"M j, Y H:i T" }}</p>{% endif %}
+    <div class="d-flex justify-content-between align-items-center">
+      <strong>{% if not attempt.completed_at %}Current score{% else %}Score{% endif %} {{ attempt.score }}/{{ attempt.total_questions }} &middot; {{ attempt.percentage|floatformat:"-2" }}%</strong>
+      {% if attempt.status == "completed" %}
+        <a class="btn btn-outline-primary" href="{% url 'quizzes:results' attempt.pk %}">Review results</a>
+      {% elif attempt.can_resume %}
+        <a class="btn btn-primary" href="{% url 'quizzes:attempt' attempt.pk %}">Resume quiz</a>
+      {% elif attempt.status == "in_progress" %}
+        <span>Active enrollment required</span>
+      {% endif %}
+    </div>
+  </article>
+{% empty %}
+  <div class="panel">No quizzes yet. <a href="{% url 'quizzes:configure' %}">Start your first quiz</a></div>
+{% endfor %}
+{% include "courses/pagination.html" %}
+{% endblock %}

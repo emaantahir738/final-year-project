@@ -7,6 +7,13 @@ app_name = "courses"
 
 
 urlpatterns = [
+    path("my/", views.my_courses, name="my_courses"),
+    path("my/enrollment/", views.student_enrollment, name="student_enrollment"),
+    path("enrollments/", views.enrollment_management, name="enrollment_management"),
+    path("<int:course_id>/enrollments/key/", views.course_join_key, name="course_join_key"),
+    path("<int:course_id>/enrollments/", views.manage_enrollments, name="manage_enrollments"),
+    path("<int:course_id>/enrollments/<int:enrollment_id>/status/",
+         views.enrollment_status, name="enrollment_status"),
     path("mcqs/", mcqs.bank, name="mcqs"),
     path("<int:course_id>/mcqs/", mcqs.bank, name="course_mcqs"),
     path("<int:course_id>/mcqs/<int:lecture_id>/", mcqs.bank, name="lecture_mcqs"),

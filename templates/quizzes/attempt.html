@@ -1,0 +1,25 @@
+{% extends "quizzes/base.html" %}
+{% block title %}Question {{ position }} · {{ attempt.course.code }}{% endblock %}
+{% block content %}
+<section class="panel">
+  {% include "quizzes/progress.html" %}
+  <p class="quiz-meta">Lecture {{ lecture_number }} &middot; {{ lecture_title }}</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.question_id }}{{ form.question_id.errors }}
+    <fieldset>
+      <legend class="h5 mb-3">{{ prompt|linebreaksbr }}</legend>
+      {{ form.selected_answer.errors }}
+      {% for option in form.selected_answer %}
+        <label class="quiz-option">
+          {{ option.tag }} <strong>{{ option.data.value }}</strong> {{ option.choice_label }}
+        </label>
+      {% endfor %}
+    </fieldset>
+    <div class="actions">
+      <button class="btn btn-primary px-4">Submit Answer</button>
+      <a href="{% url 'quizzes:history' %}">Finish later</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

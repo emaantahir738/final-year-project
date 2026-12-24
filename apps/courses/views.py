@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
-from django.db.models import Count, F, Prefetch, Q, prefetch_related_objects
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, prefetch_related_objects
 from django.db.models.deletion import ProtectedError
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -13,6 +13,8 @@ from django.shortcuts import (
 )
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import (
     require_GET,
     require_POST,
@@ -22,8 +24,8 @@ from django.views.decorators.http import (
 from openai import OpenAIError, RateLimitError
 from pydantic import ValidationError as SchemaError
 
+from apps.accounts.decorators import student_required
 from apps.accounts.limits import retry_after
-from apps.accounts.models import UserProfile
 from apps.ingestion.models import MappingRevision, ProcessingJob
 from apps.ingestion.services.handouts import (
     GENERATION_VERSIONS, OUTLINE_VERSION, ENRICH_VERSION, JobCancelled, fail, import_handout, process_pdf_job, start_material_job,
@@ -31,16 +33,22 @@ from apps.ingestion.services.handouts import (
 from apps.ingestion.services.enrichment import apply_proposals, proposal_digest, review_proposals
 from apps.ingestion.services.english import require_english
 from apps.ingestion.services.outline_alignment import apply_plan
+from . import enrollments
 from .duplication import copy_course, suggested_code
 from .materials import remove_private_files
 from .forms import (
     CourseForm,
+    CourseJoinKeyForm,
+    EnrollmentForm,
+    JoinCourseForm,
     LectureForm,
     TopicForm,
 )
 
 from .models import (
     Course,
+    CourseEnrollment,
+    CourseJoinKey,
     Document,
     Lecture,
     LecturePresentation,
@@ -56,6 +64,7 @@ from .permissions import (
 
 
 LECTURES_PER_PAGE = 10
+STUDENT_COURSES_PER_PAGE = 12
 
 
 def get_managed_course(user, course_id):
@@ -99,23 +108,161 @@ def save_catalogue_object(form, instance):
 @login_required
 @require_GET
 def course_list(request):
+    courses = managed_courses(request.user).only("code", "title", "is_active")
+    page = Paginator(courses, 20).get_page(request.GET.get("page"))
+    return render(request, "courses/course_list.html", {"courses": page})
 
+
+@login_required
+@require_GET
+def enrollment_management(request):
     courses = managed_courses(request.user)
+    query = request.GET.get("q", "").strip()[:120]
+    for term in query.split():
+        courses = courses.filter(Q(code__icontains=term) | Q(title__icontains=term) | Q(join_id__icontains=term))
     page = Paginator(courses.values("pk"), 20).get_page(request.GET.get("page"))
     # Limit the enrollment join to the courses on this page.
-    page.object_list = courses.filter(pk__in=page.object_list).only("code", "title", "is_active").annotate(
+    page.object_list = courses.filter(pk__in=page.object_list).only("code", "title", "is_active", "capacity", "join_id").annotate(
+        joining_enabled=Exists(CourseJoinKey.objects.filter(course_id=OuterRef("pk"))),
         enrollment_count=Count(
-            "students", filter=Q(students__profile__role=UserProfile.Role.STUDENT),
+            "enrollments", filter=Q(enrollments__status=CourseEnrollment.Status.ACTIVE),
         ),
     ).order_by("code")
 
-    return render(
-        request,
-        "courses/course_list.html",
-        {
-            "courses": page,
-        },
+    return render(request, "courses/enrollment_management.html", {"page": page, "query": query})
+
+
+@sensitive_post_parameters("join_key")
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def course_join_key(request, course_id):
+    course = get_managed_course(request.user, course_id)
+    require_active_course(course)
+    initial = {"course_id": course.join_id, "capacity": course.capacity}
+    form = CourseJoinKeyForm(request.POST if request.method == "POST" else None, initial=initial)
+    if request.method == "POST":
+        if request.POST.get("action") == "disable":
+            enrollments.disable_join_key(request.user, course.pk)
+            messages.success(request, "Self-enrollment is off. Current students keep their access.")
+            return redirect("courses:course_join_key", course.pk)
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                enrollments.configure_enrollment(
+                    request.user, course.pk, data["course_id"], data["capacity"], data["join_key"],
+                )
+            except ValidationError as error:
+                form.add_error(None, error)
+            except IntegrityError:
+                form.add_error("course_id", "This course ID is already in use.")
+            else:
+                if data["join_key"]:
+                    messages.success(request, f'Join key saved. Share course ID {data["course_id"]} and the key with your students.')
+                else:
+                    messages.success(request, "Enrollment settings saved. The join key is unchanged.")
+                return redirect("courses:course_join_key", course.pk)
+    return render(request, "courses/course_join_key.html", {
+        "course": course, "form": form, "enabled": CourseJoinKey.objects.filter(course=course).exists(),
+        "active_count": course.enrollments.filter(status=CourseEnrollment.Status.ACTIVE).count(),
+    })
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def manage_enrollments(request, course_id):
+    course = get_managed_course(request.user, course_id)
+    adding = request.GET.get("tab") == "add" or request.method == "POST"
+    query = request.GET.get("q", "").strip()[:120]
+    status = request.GET.get("status", "")
+    roster = course.enrollments.all()
+    active_count = roster.filter(status=CourseEnrollment.Status.ACTIVE).count()
+    form = None
+    if adding:
+        require_active_course(course)
+        form = EnrollmentForm(request.POST if request.method == "POST" else None)
+        if form.is_valid():
+            try:
+                count = enrollments.enroll_students(
+                    request.user, course.pk, [student.pk for student in form.cleaned_data["students"]],
+                )
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                messages.success(request, f"Enrolled {count} student{'s' if count != 1 else ''} in {course.code}.")
+                return redirect("courses:manage_enrollments", course.pk)
+        candidates = enrollments.eligible_students().exclude(pk__in=roster.values("student_id"))
+        rows = enrollments.search_students(candidates, query).order_by("username")
+    else:
+        if status in CourseEnrollment.Status.values:
+            roster = roster.filter(status=status)
+        rows = enrollments.search_students(roster, query, "student__").select_related(
+            "student", "enrolled_by",
+        ).order_by("student__username")
+    page = Paginator(rows, 15).get_page(request.GET.get("page"))
+    return render(request, "courses/enrollments.html", {
+        "course": course, "active_count": active_count, "form": form, "page": page,
+        "full": course.capacity is not None and active_count >= course.capacity,
+        "query": query, "status": status, "statuses": CourseEnrollment.Status.choices,
+    })
+
+
+@login_required
+@require_POST
+def enrollment_status(request, course_id, enrollment_id):
+    try:
+        enrollment = enrollments.change_status(
+            request.user, course_id, enrollment_id, request.POST.get("status"),
+        )
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(
+            request, f"Enrollment for {enrollment.student} is now {enrollment.get_status_display().lower()}.",
+        )
+    return redirect(reverse("courses:manage_enrollments", args=[course_id], query=request.GET))
+
+
+@sensitive_post_parameters("join_key")
+@never_cache
+@student_required
+@require_http_methods(["GET", "POST"])
+def student_enrollment(request):
+    form = JoinCourseForm(request.POST if request.method == "POST" else None)
+    if form.is_valid():
+        if retry_after("course-join", request.user.pk, 10, 300):
+            form.add_error(None, "Too many join attempts. Try again in five minutes.")
+        else:
+            try:
+                course, created = enrollments.join_course(
+                    request.user, form.cleaned_data["course_id"], form.cleaned_data["join_key"],
+                )
+            except ValidationError as error:
+                form.add_error(None, error)
+            else:
+                if created:
+                    messages.success(request, f"You joined {course}.")
+                else:
+                    messages.info(request, f"You are already enrolled in {course.code}.")
+                return redirect("courses:student_enrollment")
+    courses = enrollments.student_enrollments(request.user)
+    return render(request, "courses/my_courses.html", {
+        "join_form": form,
+        "enrollment_tab": True,
+        "page": Paginator(courses, STUDENT_COURSES_PER_PAGE).get_page(request.GET.get("page")),
+    })
+
+
+@never_cache
+@student_required
+@require_GET
+def my_courses(request):
+    courses = enrollments.student_enrollments(request.user).filter(
+        status=CourseEnrollment.Status.ACTIVE, course__is_active=True,
     )
+    return render(request, "courses/my_courses.html", {
+        "page": Paginator(courses, STUDENT_COURSES_PER_PAGE).get_page(request.GET.get("page")),
+    })
 
 
 def handout_form_context(course):

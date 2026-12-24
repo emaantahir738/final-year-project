@@ -1,3 +1,9 @@
 <i class="bi {{ icon }}" aria-hidden="true"></i>
 <strong><a class="stretched-link" href="{{ destination }}">{{ module }}</a></strong>
-<span>Open</span>
+{% if course_count != None %}
+  <span>{{ course_count }} active course{{ course_count|pluralize }}</span>
+{% elif summary %}
+  <span>{{ summary.completed }} completed{% if summary.latest %} &middot; Latest {{ summary.latest.score }}/{{ summary.latest.total_questions }}{% endif %}</span>
+{% else %}
+  <span>Open</span>
+{% endif %}

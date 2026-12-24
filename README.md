@@ -169,6 +169,22 @@ its outlines, handouts, presentations, archived materials, processing history, l
 and topics. Uploaded files are removed after the database commits unless another material
 still uses them. Archiving a course keeps its data.
 
+## Enrollment Management
+
+Teachers can use **Enrollment Management → Enroll students** to add students directly.
+Choose **Enrollment settings** beside an active course to customize its unique course ID,
+set a capacity, and enter or generate a join key of 8–128 characters. Copy the key before
+saving, then privately share the case-insensitive course ID and key with your students.
+Only the key's hash is saved. Leave the key blank to keep its current setting.
+
+Each active enrollment uses one seat. Leave capacity blank for unlimited seats. A full
+course blocks new enrollments and reactivations until a seat opens or the limit increases.
+If a group exceeds the remaining seats, nobody in that group is added.
+
+Students enter both values under **My Courses → Join a course**. The key is case-sensitive.
+Replacing or disabling it leaves existing enrollments intact. A student whose enrollment
+was deactivated needs a teacher to reactivate it from **View roster**.
+
 ## PowerPoint lecture content
 
 Use **Add slides** on a lecture to preselect the course and lecture number. From **Course

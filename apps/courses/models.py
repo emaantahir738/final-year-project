@@ -7,8 +7,10 @@ from pathlib import Path
 
 from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
-from django.db import models
+from django.db import models, transaction
 from django.db.models import Q
+from django.db.models.signals import m2m_changed
+from django.dispatch import receiver
 from django.core.exceptions import ValidationError
 
 from apps.accounts.models import UserProfile
@@ -43,7 +45,13 @@ def document_upload_path(instance, filename):
 # ============================================================
 
 
+def new_join_id():
+    return uuid.uuid4().hex[:12].upper()
+
+
 class Course(models.Model):
+    join_id = models.CharField(max_length=32, unique=True, default=new_join_id, editable=False)
+    capacity = models.PositiveIntegerField(null=True, blank=True, editable=False, validators=[MinValueValidator(1)])
 
     code = models.CharField(
         max_length=30,
@@ -72,7 +80,8 @@ class Course(models.Model):
     students = models.ManyToManyField(
         settings.AUTH_USER_MODEL,
         related_name="enrolled_courses",
-        limit_choices_to={"profile__role": UserProfile.Role.STUDENT},
+        through="CourseEnrollment",
+        through_fields=("course", "student"),
         blank=True,
     )
 
@@ -86,6 +95,9 @@ class Course(models.Model):
 
         ordering = ["code"]
         indexes = [models.Index(fields=["created_by", "code"], name="course_owner_code_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(capacity__gte=1), name="course_capacity_positive"),
+        ]
 
         verbose_name = "Course"
 
@@ -99,14 +111,91 @@ class Course(models.Model):
 
     def save(self, *args, **kwargs):
 
+        self.join_id = self.join_id.strip().upper()
         self.code = self.code.strip().upper()
         self.title = self.title.strip()
 
         super().save(*args, **kwargs)
 
+    def require_seats(self, requested, *, exclude_id=None):
+        """Call while holding the course row lock, before adding active enrollments."""
+        if self.capacity is None:
+            return
+        active = self.enrollments.filter(status=CourseEnrollment.Status.ACTIVE)
+        if exclude_id is not None:
+            active = active.exclude(pk=exclude_id)
+        remaining = self.capacity - active.count()
+        if remaining < requested:
+            if remaining <= 0:
+                raise ValidationError("This course is full. No seats are available.")
+            raise ValidationError(f"Only {remaining} seat{'s' if remaining != 1 else ''} available. Select fewer students.")
+
     def __str__(self):
 
         return f"{self.code} - {self.title}"
+
+
+class CourseJoinKey(models.Model):
+    course = models.OneToOneField(Course, on_delete=models.CASCADE, related_name="join_key")
+    key_hash = models.CharField(max_length=128, editable=False)
+
+
+class CourseEnrollment(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "ACTIVE", "Active"
+        INACTIVE = "INACTIVE", "Inactive"
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="enrollments")
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="course_enrollments",
+        limit_choices_to={"is_active": True, "profile__role": UserProfile.Role.STUDENT},
+    )
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.ACTIVE)
+    # Self-enrollments record the student. Legacy memberships have no recorded actor.
+    enrolled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="enrollments_created",
+    )
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["course", "student"], name="unique_course_student"),
+            models.CheckConstraint(
+                condition=Q(status__in=["ACTIVE", "INACTIVE"]), name="course_enrollment_valid_status",
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.status == self.Status.ACTIVE:
+            # Direct ORM writes must respect the student FK's account and role restrictions.
+            self._meta.get_field("student").validate(self.student_id, self)
+            with transaction.atomic():
+                course = Course.objects.select_for_update().get(pk=self.course_id)
+                course.require_seats(1, exclude_id=self.pk)
+                return super().save(*args, **kwargs)
+        return super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.course.code} · {self.student} ({self.get_status_display()})"
+
+
+@receiver(m2m_changed, sender=CourseEnrollment)
+def restrict_legacy_memberships(sender, instance, action, reverse, pk_set, using, **kwargs):
+    # RelatedManager.add() bulk-inserts through rows without validating FK choices.
+    if action != "pre_add" or not pk_set:
+        return
+    students = UserProfile.objects.using(using).filter(role=UserProfile.Role.STUDENT, user__is_active=True)
+    if reverse:
+        if not students.filter(user_id=instance.pk).exists():
+            pk_set.clear()
+    else:
+        pk_set.intersection_update(students.filter(user_id__in=pk_set).values_list("user_id", flat=True))
+    if pk_set:
+        course_ids = pk_set if reverse else [instance.pk]
+        for course in Course.objects.using(using).select_for_update().filter(pk__in=course_ids).order_by("pk"):
+            course.require_seats(1 if reverse else len(pk_set))
 
 
 # ============================================================

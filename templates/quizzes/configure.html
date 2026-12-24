@@ -1,0 +1,52 @@
+{% extends "quizzes/base.html" %}
+{% load static %}
+{% block title %}Practice Quizzes{% endblock %}
+{% block extra_head %}
+  {{ block.super }}
+  <script defer src="{% static 'js/quizzes.js' %}"></script>
+{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="accounts:student_dashboard" label="Student Dashboard" only %}
+{% endblock %}
+{% block content %}
+<header class="d-flex justify-content-between align-items-center mb-4">
+  <h1 class="mb-0">Practice Quizzes</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'quizzes:history' %}"><i class="bi bi-clock-history" aria-hidden="true"></i> Quiz history</a>
+</header>
+{% if ongoing %}
+  <aside class="quiz-callout d-flex justify-content-between align-items-center mb-4">
+    <div><strong>{{ ongoing.course.code }} &middot; Quiz in progress</strong><br>
+      {{ ongoing.answered }} of {{ ongoing.total_questions }} answered</div>
+    <a class="btn btn-primary" href="{% url 'quizzes:attempt' ongoing.pk %}">Resume quiz</a>
+  </aside>
+{% endif %}
+<section class="panel">
+  <h2 class="h4">New quiz</h2>
+  {% if form.selected_course or form.is_bound %}
+    <p class="text-secondary mb-4">Practice with teacher-approved questions. Each correct answer earns one mark.</p>
+    <form method="post" id="quiz-settings" data-availability="{% url 'quizzes:availability' %}">
+      {% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="row g-3">
+        {% for field in form %}
+          <div class="{% if field.name == 'course' or field.name == 'scope' %}col-12{% else %}col-md-6{% endif %}">
+            <label class="form-label fw-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            {{ field }}{{ field.errors }}
+            {% if field.name == "count" %}<div class="form-text">Choose 1 to 20 questions.</div>{% endif %}
+          </div>
+        {% endfor %}
+      </div>
+      <noscript><p>After changing courses, check availability to refresh the lecture list. For an individual lecture, choose the first lecture only.</p></noscript>
+      <div class="quiz-callout mt-4" role="status" id="availability">
+        {% if available != None %}{{ available }} approved question{{ available|pluralize }} available{% else %}Check your selection to see availability.{% endif %}
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary px-4" name="action" value="start">Start quiz</button>
+        <button class="btn btn-outline-secondary" name="action" value="check">Check availability</button>
+      </div>
+    </form>
+  {% else %}
+    <p class="mb-0">You have no active course enrollments. Ask your teacher to arrange enrollment before starting a quiz.</p>
+  {% endif %}
+</section>
+{% endblock %}

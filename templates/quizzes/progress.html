@@ -1,0 +1,8 @@
+<header class="mb-4">
+  <h1 class="h4">{{ attempt.course }}</h1>
+  <div class="d-flex justify-content-between">
+    <strong>Question {{ position }} of {{ attempt.total_questions }}</strong>
+    <span class="text-secondary">{{ answered }} answered</span>
+  </div>
+  <progress class="w-100" aria-label="Questions answered" value="{{ answered }}" max="{{ attempt.total_questions }}"></progress>
+</header>
