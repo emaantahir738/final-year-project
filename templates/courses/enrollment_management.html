@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Enrollment Management{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="accounts:dashboard" label="Back to dashboard" only %}
+{% endblock %}
+{% block content %}
+<div class="catalogue course-management">
+  <h1>Enrollment Management</h1>
+  <p class="text-secondary">Enroll students directly, set a course ID, join key and capacity or manage a roster.</p>
+  <section class="card p-3 p-md-4">
+    <form method="get" role="search" class="d-flex align-items-end gap-2 flex-wrap mb-3">
+      <div class="flex-grow-1">
+        <label for="course-search" class="form-label">Course ID, code or title</label>
+        <input id="course-search" class="form-control" type="search" name="q" maxlength="120" value="{{ query }}">
+      </div>
+      <button class="btn btn-outline-primary" type="submit">Search</button>
+      {% if query %}<a class="btn btn-link" href="{% url 'courses:enrollment_management' %}">Clear</a>{% endif %}
+    </form>
+    {% if page %}
+      <div class="table-responsive">
+        <table class="table table-hover align-middle course-list">
+          <thead>
+            <tr>
+              <th scope="col">Course</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-center">Active enrollments</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for course in page %}
+              {% url "courses:manage_enrollments" course.pk as roster %}
+              <tr>
+                <th scope="row">
+                  <a href="{{ roster }}">{{ course.code }}</a>
+                  <small class="text-secondary fw-normal ms-2">Course ID {{ course.join_id }}</small>
+                  <div class="fw-normal">{{ course.title }}</div>
+                </th>
+                <td>
+                  {% if course.is_active %}
+                    <span class="badge bg-success">Active</span>
+                    <small class="d-block text-secondary text-nowrap mt-1">Join key {% if course.joining_enabled %}enabled{% else %}off{% endif %}</small>
+                  {% else %}
+                    <span class="badge bg-secondary">Archived</span>
+                  {% endif %}
+                </td>
+                <td class="text-center">{{ course.enrollment_count }}/{{ course.capacity|default_if_none:"Unlimited" }}{% if course.capacity %}
+                  {% if course.enrollment_count >= course.capacity %}<span class="badge bg-warning text-dark">Full</span>{% endif %}
+                {% endif %}</td>
+                <td>
+                  <div class="d-flex flex-wrap justify-content-end gap-2">
+                    <a class="btn btn-sm btn-outline-primary text-nowrap" href="{{ roster }}" aria-label="View roster for {{ course.code }}">View roster</a>
+                    {% if course.is_active %}
+                      <a class="btn btn-sm btn-outline-primary text-nowrap" href="{% url 'courses:course_join_key' course.pk %}" aria-label="Enrollment settings for {{ course.code }}"><i class="bi bi-key" aria-hidden="true"></i> Enrollment settings</a>
+                      <a class="btn btn-sm btn-primary text-nowrap" href="{{ roster }}?tab=add" aria-label="Enroll students in {{ course.code }}">Enroll students</a>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% include "courses/pagination.html" %}
+    {% elif query %}
+      <p class="text-center text-secondary my-4">No courses match this search.</p>
+    {% else %}
+      <p class="text-center my-4">You have no courses yet. <a href="{% url 'courses:course_create' %}">Create a course</a> to enroll students.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

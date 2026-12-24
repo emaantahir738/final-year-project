@@ -1,0 +1,1 @@
+{% if not attempt.lecture_start %}Complete course{% elif attempt.lecture_start == attempt.lecture_end %}Lecture {{ attempt.lecture_start }}{% else %}Lectures {{ attempt.lecture_start }}–{{ attempt.lecture_end }}{% endif %}

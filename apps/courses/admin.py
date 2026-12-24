@@ -1,8 +1,6 @@
 from django.contrib import admin
-
-# Register your models here.
-
-from django.contrib import admin
+from django.urls import reverse
+from django.utils.html import format_html
 
 from .models import Course, Lecture, Topic, Document
 
@@ -61,8 +59,6 @@ class TopicInline(admin.TabularInline):
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
 
-    filter_horizontal = ("students",)
-
     list_display = (
         "id",
         "code",
@@ -86,6 +82,7 @@ class CourseAdmin(admin.ModelAdmin):
     readonly_fields = (
         "created_at",
         "updated_at",
+        "enrollment_link",
     )
 
     list_select_related = ("created_by",)
@@ -113,7 +110,7 @@ class CourseAdmin(admin.ModelAdmin):
             )
         }),
 
-        ("Enrollment", {"fields": ("students",)}),
+        ("Enrollment", {"fields": ("enrollment_link",)}),
 
         ("Timestamps", {
             "fields": (
@@ -123,6 +120,13 @@ class CourseAdmin(admin.ModelAdmin):
         }),
 
     )
+
+    @admin.display(description="Students")
+    def enrollment_link(self, obj):
+        if not obj.pk:
+            return "Save the course before enrolling students."
+        url = reverse("courses:manage_enrollments", args=[obj.pk])
+        return format_html('<a href="{}">Manage Enrollments</a>', url)
 
     def has_delete_permission(self, request, obj=None):
 

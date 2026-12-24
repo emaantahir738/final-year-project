@@ -39,7 +39,6 @@
                             <th>Course Title</th>
                             <th>Status</th>
                             <th class="course-actions-heading">Actions</th>
-                            <th scope="col" class="text-center">Enrollment</th>
                         </tr>
                     </thead>
 
@@ -52,7 +51,9 @@
 
                             <td><a href="{{ detail_url }}">{{ course.code }}</a></td>
 
-                            <td><a href="{{ detail_url }}">{{ course.title }}</a></td>
+                            <td>
+                                <a href="{{ detail_url }}">{{ course.title }}</a>
+                            </td>
 
                             <td>
 
@@ -122,7 +123,6 @@
                                     <a class="btn btn-danger" href="{% url 'courses:course_delete' course.id %}">Delete</a>
                                 </div>
                             </td>
-                            <td class="text-center">{{ course.enrollment_count }}</td>
 
                         </tr>
 

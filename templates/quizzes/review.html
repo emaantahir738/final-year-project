@@ -1,0 +1,15 @@
+{% with answer=question.student_answer %}
+<p class="quiz-meta">Lecture {{ question.lecture_number }} &middot; {{ question.lecture_title }} &middot; {% if question.source == "lecture" %}Lecture Content{% else %}Past Paper{% endif %}</p>
+<h3 class="h5 mb-3">{{ question.position }}. {{ question.question|linebreaksbr }}</h3>
+<div class="alert {% if answer.is_correct %}alert-success{% else %}alert-danger{% endif %}">
+  <strong>{% if answer.is_correct %}✓ Correct{% else %}✗ Incorrect{% endif %}</strong>
+  {% for key, text in question.options %}
+    {% if key == answer.selected_answer %}<div>Your answer &middot; <strong>{{ key }}</strong> — {{ text }}</div>{% endif %}
+  {% endfor %}
+</div>
+{% for key, text in question.options %}
+  {% if key == question.correct_answer %}<p class="text-success"><strong>Correct answer &middot; {{ key }}</strong> — {{ text }}</p>{% endif %}
+{% endfor %}
+<h4 class="h6">Explanation</h4>
+<p class="mb-0">{{ question.explanation|linebreaksbr }}</p>
+{% endwith %}

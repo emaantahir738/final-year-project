@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% load static %}
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'css/quizzes.css' %}">
+{% endblock %}
+{% block main_container %}container quiz-page{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="quizzes:configure" label="Practice Quizzes" only %}
+{% endblock %}

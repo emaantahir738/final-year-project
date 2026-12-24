@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Manage Enrollments · {{ course.code }}{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="courses:enrollment_management" label="Enrollment Management" only %}
+{% endblock %}
+{% block content %}
+{% url "courses:manage_enrollments" course.pk as roster_url %}
+<header class="d-flex align-items-center justify-content-between gap-3 flex-wrap mb-4">
+  <div>
+    <h1 class="mb-2">Manage Enrollments</h1>
+    <p class="mb-0"><a href="{% url 'courses:course_detail' course.pk %}">{{ course }}</a> &middot; Course ID {{ course.join_id }}</p>
+  </div>
+  <strong class="rounded bg-white border px-3 py-2">{{ active_count }}/{{ course.capacity|default_if_none:"Unlimited" }} enrolled</strong>
+</header>
+{% if full and course.is_active %}
+  <p class="alert alert-warning">This course is full. Deactivate an enrollment or
+    <a href="{% url 'courses:course_join_key' course.pk %}">increase capacity</a> to add students.</p>
+{% endif %}
+{% if not course.is_active %}
+  <p class="alert alert-secondary">This course is archived. Restore it to change enrollments.</p>
+{% endif %}
+<section class="card p-3 p-md-4">
+  <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+    {% if form %}
+      <h2 class="h4 mb-0">Enroll students</h2>
+      <a href="{{ roster_url }}">View roster</a>
+    {% else %}
+      <h2 class="h4 mb-0">Enrolled students</h2>
+      {% if course.is_active %}
+        <div class="d-flex gap-2 flex-wrap">
+          <a class="btn btn-outline-primary" href="{% url 'courses:course_join_key' course.pk %}"><i class="bi bi-key" aria-hidden="true"></i> Enrollment settings</a>
+          <a class="btn btn-primary" href="{{ roster_url }}?tab=add"><i class="bi bi-person-plus" aria-hidden="true"></i> Enroll students</a>
+        </div>
+      {% endif %}
+    {% endif %}
+  </div>
+  <form method="get" class="row align-items-end g-2 mb-4" role="search">
+    {% if form %}<input type="hidden" name="tab" value="add">{% endif %}
+    <div class="col-md">
+      <label class="form-label" for="student-search">Name, username or email</label>
+      <input class="form-control" type="search" id="student-search" name="q" maxlength="120" value="{{ query }}">
+    </div>
+    {% if not form %}
+      <div class="col-md-3">
+        <label class="form-label" for="status">Enrollment status</label>
+        <select class="form-select" id="status" name="status">
+          <option value="">All statuses</option>
+          {% for value, label in statuses %}
+            <option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+    <div class="col-md-auto">
+      <button class="btn btn-outline-primary">Search</button>
+      {% if query or status %}<a class="btn btn-link" href="{{ roster_url }}{% if form %}?tab=add{% endif %}">Clear</a>{% endif %}
+    </div>
+  </form>
+  {% if form %}
+    <form method="post">
+      {% csrf_token %}
+      {{ form.non_field_errors }}{{ form.students.errors }}
+      <fieldset>
+        <legend class="fs-6 text-secondary">Select one or more students on this page. To reactivate an existing enrollment, use the roster.</legend>
+        <div class="list-group mb-3">
+          {% for student in page %}
+            <label class="list-group-item list-group-item-action d-flex gap-3 align-items-center py-3">
+              <input type="checkbox" name="students" class="form-check-input flex-shrink-0" value="{{ student.pk }}">
+              <span class="text-break">
+                <strong>{{ student.get_full_name|default:student.username }}</strong> &middot; @{{ student.username }}
+                <span class="d-block text-secondary">{{ student.email }}</span>
+              </span>
+            </label>
+          {% empty %}
+            <p class="mb-0">{% if query %}No eligible students match this search.{% else %}No new student accounts are available for enrollment.{% endif %}</p>
+          {% endfor %}
+        </div>
+      </fieldset>
+      {% if page %}<button class="btn btn-primary"{% if full %} disabled{% endif %}>Enroll selected</button>{% endif %}
+    </form>
+  {% elif page %}
+    <div class="table-responsive">
+      <table class="table align-middle">
+        <thead>
+          <tr><th>Student</th><th>Email</th><th>Enrolled</th><th>Status</th>{% if course.is_active %}<th>Action</th>{% endif %}</tr>
+        </thead>
+        <tbody>
+          {% for enrollment in page %}
+            {% with student=enrollment.student %}
+              <tr>
+                <td><strong>{{ student.get_full_name|default:student.username }}</strong><br>@{{ student.username }}</td>
+                <td class="text-break">{{ student.email|default:"—" }}</td>
+                <td>{{ enrollment.enrolled_at|date:"M j, Y" }}
+                  {% if enrollment.enrolled_by_id == enrollment.student_id %}<br><small>Joined with key</small>
+                  {% elif enrollment.enrolled_by %}<br><small>by {{ enrollment.enrolled_by }}</small>{% endif %}
+                </td>
+                <td>
+                  <span class="badge {% if enrollment.status == 'ACTIVE' %}bg-success{% else %}bg-secondary{% endif %}">{{ enrollment.get_status_display }}</span>
+                  {% if not student.is_active %}<small class="d-block">Account disabled</small>{% endif %}
+                </td>
+                {% if course.is_active %}
+                  <td>
+                    <form method="post" action="{% url 'courses:enrollment_status' course.pk enrollment.pk %}{% querystring %}">
+                      {% csrf_token %}
+                      {% if enrollment.status == "ACTIVE" %}
+                        <button name="status" value="INACTIVE" class="btn btn-sm btn-outline-danger" data-confirm="Deactivate enrollment for {{ student.username }}? Quiz history will be kept.">Deactivate</button>
+                      {% else %}
+                        <button name="status" value="ACTIVE" class="btn btn-sm btn-outline-primary"{% if full %} disabled{% endif %}>Reactivate</button>
+                      {% endif %}
+                    </form>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endwith %}
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="text-center py-4 mb-0">{% if query or status %}No enrollments match these filters.{% else %}No students are enrolled in this course yet.{% endif %}</p>
+  {% endif %}
+  {% include "courses/pagination.html" %}
+</section>
+{% endblock %}

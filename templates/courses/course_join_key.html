@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Enrollment settings · {{ course.code }}{% endblock %}
+{% block extra_head %}<script defer src="{% static 'js/course_join_key.js' %}"></script>{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="courses:enrollment_management" label="Enrollment Management" only %}
+{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <header class="mb-4">
+      <h1>Enrollment settings</h1>
+      <p class="mb-0">{{ course }} &middot; <strong>Course ID {{ course.join_id }}</strong></p>
+    </header>
+    <section class="card p-3 p-md-4">
+      <form method="post" id="key-form">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="{{ form.course_id.id_for_label }}" class="form-label fw-semibold">Unique course ID</label>
+            {{ form.course_id }}
+            <div class="text-danger">{{ form.course_id.errors }}</div>
+            <p class="form-text">Use up to 32 letters, numbers, hyphens or underscores. IDs are case-insensitive.</p>
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.capacity.id_for_label }}" class="form-label fw-semibold">Course capacity</label>
+            {{ form.capacity }}
+            <div class="text-danger">{{ form.capacity.errors }}</div>
+            <p class="form-text">{{ active_count }} active enrollment{{ active_count|pluralize }}. This limit applies to all enrollment methods. Leave blank for unlimited seats.</p>
+          </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 mb-2 border-top pt-3">
+          <h2 class="h4 mb-0">Self-enrollment</h2>
+          {% if enabled %}<span class="badge bg-success">Enabled</span>
+          {% else %}<span class="badge bg-secondary">Off</span>{% endif %}
+        </div>
+        <p>Students can join from <strong>My Courses</strong> using the course ID and key you share with them.</p>
+        <label for="{{ form.join_key.id_for_label }}" class="form-label fw-semibold">{{ form.join_key.label }}</label>
+        <div class="input-group">
+          {{ form.join_key }}
+          <button type="button" class="btn btn-outline-secondary" id="toggle-key" hidden>Show</button>
+          <button type="button" class="btn btn-outline-secondary" id="generate-key" hidden>Generate</button>
+          <button type="button" class="btn btn-outline-secondary" id="copy-key" hidden>Copy</button>
+        </div>
+        <div class="text-danger">{{ form.join_key.errors }}</div>
+        <p id="key-feedback" class="small mb-0" role="status"></p>
+        <p class="form-text mb-3">Use 8–128 characters. Keys are case-sensitive. Copy the key before saving. Leave blank to {% if enabled %}keep the current key{% else %}keep self-enrollment off{% endif %}.</p>
+        {% if enabled %}<p>Replacing or disabling the key stops new joins with the old key. Enrolled students keep their access.</p>{% endif %}
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary">Save settings</button>
+          <a class="btn btn-outline-secondary" href="{% url 'courses:manage_enrollments' course.pk %}">View roster</a>
+        </div>
+      </form>
+      {% if enabled %}
+        <form method="post" class="border-top mt-4 pt-3">
+          {% csrf_token %}
+          <button class="btn btn-outline-danger" name="action" value="disable" data-confirm="Disable self-enrollment for this course?">Disable self-enrollment</button>
+        </form>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

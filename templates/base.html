@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/main.css' %}?v=materials-4">
   <script defer src="{% static 'js/main.js' %}?v=materials-5"></script>
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
   <a class="visually-hidden-focusable" href="#main">Skip to content</a>

@@ -1,0 +1,22 @@
+.quiz-page { max-width: 52rem; overflow-wrap: anywhere; }
+.quiz-page .panel { max-width: none; }
+.quiz-page :is(progress, input[type="radio"]) { accent-color: var(--primary); }
+.quiz-page progress { height: .85rem; }
+.quiz-meta, .quiz-callout { color: #5625a3; font-weight: 700; }
+.quiz-callout { background: #f3efff; border-radius: .6rem; padding: 1rem; }
+.quiz-option {
+  display: flex;
+  gap: .85rem;
+  align-items: baseline;
+  cursor: pointer;
+  padding: 1rem;
+  margin-bottom: .65rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+.quiz-option input { flex: none; }
+.quiz-option:hover, .quiz-option:has(:checked) {
+  background: #f7f4ff;
+  border-color: var(--primary);
+}
+.quiz-option:has(:checked) { box-shadow: inset 0 0 0 1px var(--primary); }

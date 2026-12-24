@@ -5,6 +5,7 @@ from django import forms
 from django.conf import settings
 from apps.ingestion.services.pptx_validator import validate_pptx
 
+from .enrollments import eligible_students
 from .models import (
     Course,
     Document,
@@ -12,6 +13,56 @@ from .models import (
     Topic,
     normalize_title,
 )
+
+
+class CourseIDField(forms.RegexField):
+    def __init__(self):
+        super().__init__(
+            regex=r"^[A-Za-z0-9_-]+$", max_length=32, label="Course ID",
+            widget=forms.TextInput(attrs={"class": "form-control", "autocomplete": "off"}),
+            error_messages={"invalid": "Use letters, numbers, hyphens or underscores."},
+        )
+
+    def clean(self, value):
+        return super().clean(value).upper()
+
+
+class CourseJoinKeyForm(forms.Form):
+    course_id = CourseIDField()
+    capacity = forms.IntegerField(
+        label="Course capacity", required=False, min_value=1, max_value=2147483647,
+        widget=forms.NumberInput(attrs={"class": "form-control", "placeholder": "Unlimited"}),
+    )
+    join_key = forms.CharField(
+        label="New join key", required=False, min_length=8, max_length=128,
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "new-password"}),
+    )
+
+
+class JoinCourseForm(forms.Form):
+    course_id = CourseIDField()
+    join_key = forms.CharField(
+        label="Join key", max_length=128,
+        widget=forms.PasswordInput(attrs={"class": "form-control", "autocomplete": "off"}),
+    )
+
+
+class EnrollmentForm(forms.Form):
+    students = forms.ModelMultipleChoiceField(
+        queryset=eligible_students(),
+        error_messages={
+            "required": "Select at least one student.",
+            "invalid_choice": "Only active student accounts can be enrolled.",
+            "invalid_pk_value": "Choose a valid student.",
+        },
+    )
+
+    def clean_students(self):
+        students = self.cleaned_data["students"]
+        # ModelMultipleChoiceField normally collapses repeated identifiers.
+        if len(self["students"].value()) != len(students):
+            raise forms.ValidationError("Select each student only once.")
+        return students
 
 
 class BaseCatalogueForm(forms.ModelForm):
@@ -37,6 +88,25 @@ class BaseCatalogueForm(forms.ModelForm):
 
 
 class CourseForm(BaseCatalogueForm):
+
+    seats = forms.IntegerField(
+        label="Number of seats", required=False, min_value=1, max_value=2147483647,
+        help_text="Maximum active enrollments. Leave blank for unlimited seats.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields.pop("seats")
+
+    def save(self, commit=True):
+        course = super().save(commit=False)
+        if "seats" in self.fields:
+            course.capacity = self.cleaned_data["seats"]
+        if commit:
+            course.save()
+            self.save_m2m()
+        return course
 
     class Meta:
 

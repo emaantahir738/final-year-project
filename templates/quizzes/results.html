@@ -1,0 +1,23 @@
+{% extends "quizzes/base.html" %}
+{% block title %}Quiz results · {{ attempt.course.code }}{% endblock %}
+{% block content %}
+<h1>Quiz results</h1>
+<section class="panel">
+  <h2 class="h4">{{ attempt.course }}</h2>
+  <p class="text-secondary">{% include "quizzes/coverage.html" %} &middot; {{ attempt.total_questions }} question{{ attempt.total_questions|pluralize }}</p>
+  <div class="quiz-callout">
+    <p class="h4">Final score {{ attempt.score }}/{{ attempt.total_questions }} &middot; {{ attempt.percentage|floatformat:"-2" }}%</p>
+    <strong class="text-success">{{ attempt.score }} correct</strong> &middot;
+    <strong class="text-danger">{{ incorrect }} incorrect</strong>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="{% url 'quizzes:configure' %}?course={{ attempt.course_id }}">Attempt another quiz</a>
+    <a href="{% url 'quizzes:history' %}">Quiz history</a>
+    <a href="{% url 'accounts:student_dashboard' %}">Student Dashboard</a>
+  </div>
+</section>
+<h2 class="h4 mt-5 mb-3">Question review</h2>
+{% for question in questions %}
+  <article class="panel mb-3">{% include "quizzes/review.html" %}</article>
+{% endfor %}
+{% endblock %}
