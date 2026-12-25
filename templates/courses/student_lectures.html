@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Lectures · {{ course.code }}{% endblock %}
+{% block main_container %}container student-lectures{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="courses:my_courses" label="My Active Courses" only %}
+{% endblock %}
+{% block content %}
+<p class="role mb-2">{{ course.code }}</p>
+<h1>{{ course.title }}</h1>
+<section class="card shadow-sm" aria-labelledby="lectures-heading">
+  <h2 id="lectures-heading" class="h5 fw-bold px-3 px-md-4 py-3 mb-0">
+    Lectures <span class="text-secondary fw-normal">({{ lectures|length }})</span>
+  </h2>
+  <ol class="list-group list-group-flush">
+    {% for lecture in lectures %}
+      <li id="lecture-{{ lecture.pk }}" class="list-group-item p-0">
+        <a class="lecture-row px-3 px-md-4 py-3" href="{% url 'courses:student_lecture' course.pk lecture.pk %}">
+          <span class="role">Lecture {{ lecture.number }}</span>
+          <span class="fw-semibold">{{ lecture.title }}</span>
+          <i class="bi bi-chevron-right text-secondary" aria-hidden="true"></i>
+        </a>
+      </li>
+    {% empty %}
+      <li class="list-group-item text-secondary p-4">No lectures available yet.</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -181,9 +181,29 @@ Each active enrollment uses one seat. Leave capacity blank for unlimited seats. 
 course blocks new enrollments and reactivations until a seat opens or the limit increases.
 If a group exceeds the remaining seats, nobody in that group is added.
 
-Students enter both values under **My Courses → Join a course**. The key is case-sensitive.
+Students enter both values under **Enrollment → Join a course**. The key is case-sensitive.
 Replacing or disabling it leaves existing enrollments intact. A student whose enrollment
 was deactivated needs a teacher to reactivate it from **View roster**.
+
+**Enrollment history** lists each course with its enrollment status and date.
+Under **My Active Courses**, select **View Lectures** for the complete list of verified
+lectures. Each lecture shows the lecture content followed by **Solved past exam questions**
+when available. Use **Previous Lecture** and **Next Lecture** at the bottom or
+**All Lectures** to return to the list. **Take Quizzes** opens practice once questions
+are approved, and **Quizzes History** shows attempts for that course.
+
+## Discussion Forum
+
+Run `python manage.py migrate` to create the forum tables. Open **Discussion Forum**
+from either dashboard and select a course. Students can ask questions in their
+active courses. The teacher who owns the course and its enrolled students can
+comment directly on each question. Teacher comments carry a **Teacher** badge.
+Use **Edit** beside your own question or comment, then **Save changes** or
+**Cancel**. Saved changes appear with an **Edited** label for everyone in the course.
+
+Questions appear newest first, with comments in chronological order. The forum
+does not support nested replies, tags or mentions. Teachers can read discussions
+in their archived courses. Deleting a course also deletes its discussions.
 
 ## PowerPoint lecture content
 

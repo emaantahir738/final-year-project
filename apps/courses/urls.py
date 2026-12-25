@@ -1,13 +1,16 @@
 from django.urls import path
 
-from . import materials, mcqs, outlines, views
+from . import forum, materials, mcqs, outlines, views
 
 
 app_name = "courses"
 
 
 urlpatterns = [
+    path("forum/", forum.discussion_forum, name="discussion_forum"),
     path("my/", views.my_courses, name="my_courses"),
+    path("my/<int:course_id>/lectures/", views.student_lectures, name="student_lectures"),
+    path("my/<int:course_id>/lectures/<int:lecture_id>/", views.student_lecture, name="student_lecture"),
     path("my/enrollment/", views.student_enrollment, name="student_enrollment"),
     path("enrollments/", views.enrollment_management, name="enrollment_management"),
     path("<int:course_id>/enrollments/key/", views.course_join_key, name="course_join_key"),

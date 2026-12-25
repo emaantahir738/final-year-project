@@ -1,0 +1,28 @@
+<div class="d-flex flex-wrap align-items-center gap-2 small">
+  <strong>{% if entry.author %}{{ entry.author.get_full_name|default:entry.author.username }}{% else %}Former user{% endif %}</strong>
+  {% if entry.author_id == course.created_by_id %}<span class="badge bg-primary">Teacher</span>{% endif %}
+  <time class="text-secondary" datetime="{{ entry.created_at|date:'c' }}">{{ entry.created_at|date:"M j, Y H:i T" }}</time>
+  {% if entry.edited_at %}
+    <span class="text-secondary fst-italic" title="{{ entry.edited_at|date:'M j, Y H:i T' }}">Edited</span>
+  {% endif %}
+  {% if course.is_active and entry.author_id == user.pk and entry != editing %}
+    <a class="ms-auto fw-semibold" aria-label="Edit {{ kind }}"
+       href="{{ forum_url }}?course={{ course.pk }}&amp;page={{ page.number }}&amp;edit={{ kind }}-{{ entry.pk }}#{{ kind }}-{{ entry.pk }}">Edit</a>
+  {% endif %}
+</div>
+{% if entry == editing %}
+  <form method="post" class="mt-2">
+    {% csrf_token %}
+    <label class="form-label fw-semibold" for="{{ edit_form.body.id_for_label }}">Edit {{ kind }}</label>
+    {{ edit_form.body }}
+    {{ edit_form.body.errors }}
+    <div class="d-flex gap-2 mt-2">
+      <button class="btn btn-primary" type="submit">Save changes</button>
+      <a class="btn btn-outline-secondary" href="{{ forum_url }}?course={{ course.pk }}&amp;page={{ page.number }}#{{ kind }}-{{ entry.pk }}">Cancel</a>
+    </div>
+  </form>
+{% elif kind == "question" %}
+  <h3 class="fs-5 lh-base fw-semibold mt-2 mb-0">{{ entry.body|linebreaksbr }}</h3>
+{% else %}
+  <p class="mt-1 mb-0">{{ entry.body|linebreaksbr }}</p>
+{% endif %}

@@ -265,6 +265,34 @@ def my_courses(request):
     })
 
 
+def student_lecture_catalogue(user, course_id):
+    course = get_object_or_404(enrollments.available_courses(user), pk=course_id)
+    return course, course.lectures.filter(is_verified=True).order_by("number")
+
+
+@student_required
+@require_GET
+def student_lectures(request, course_id):
+    course, lectures = student_lecture_catalogue(request.user, course_id)
+    return render(request, "courses/student_lectures.html", {
+        "course": course, "lectures": lectures.only("number", "title"),
+    })
+
+
+@student_required
+@require_GET
+def student_lecture(request, course_id, lecture_id):
+    course, lectures = student_lecture_catalogue(request.user, course_id)
+    lecture = get_object_or_404(lectures, pk=lecture_id)
+    lecture_ids = lectures.values_list("pk", flat=True)
+    return render(request, "courses/student_lecture.html", {
+        "course": course,
+        "lecture": lecture,
+        "previous_id": lecture_ids.filter(number__lt=lecture.number).last(),
+        "next_id": lecture_ids.filter(number__gt=lecture.number).first(),
+    })
+
+
 def handout_form_context(course):
     return {
         "course": course,

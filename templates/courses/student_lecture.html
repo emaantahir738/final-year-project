@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% load lecture_notes %}
+{% block title %}Lecture {{ lecture.number }} · {{ lecture.title }}{% endblock %}
+{% block main_container %}container student-lectures{% endblock %}
+{% block back %}
+  <a class="back-link" href="{% url 'courses:student_lectures' course.pk %}#lecture-{{ lecture.pk }}">
+    <span aria-hidden="true">&larr;</span> All Lectures
+  </a>
+{% endblock %}
+{% block content %}
+<article class="card shadow-sm p-3 p-md-5">
+  <header>
+    <p class="role mb-2">{{ course.code }} &middot; {{ course.title }}</p>
+    <h1>Lecture {{ lecture.number }} &ndash; {{ lecture.title }}</h1>
+    {% if lecture.description and lecture.solved_examples %}
+      <nav class="d-flex flex-wrap gap-3 border-bottom pb-3" aria-label="Lecture sections">
+        <a href="#notes">Lecture content</a>
+        <a href="#examples">Solved past exam questions</a>
+      </nav>
+    {% endif %}
+  </header>
+
+  {% if lecture.description %}
+    <section id="notes" class="mt-4" aria-label="Lecture notes">
+      {% render_notes lecture.description %}
+    </section>
+  {% elif not lecture.solved_examples %}
+    <p class="text-secondary mb-0">No content is available for this lecture yet.</p>
+  {% endif %}
+
+  {% if lecture.solved_examples %}
+    <section id="examples" class="mt-4">
+      <h2 class="h4 fw-bold">Solved past exam questions</h2>
+      {% include "courses/solved_examples.html" with examples=lecture.solved_examples only %}
+    </section>
+  {% endif %}
+</article>
+<nav class="d-grid gap-2 d-sm-flex justify-content-sm-between mt-4" aria-label="Lecture navigation">
+  {% if previous_id %}
+    <a class="btn btn-outline-primary" rel="prev" href="{% url 'courses:student_lecture' course.pk previous_id %}">&larr; Previous Lecture</a>
+  {% else %}
+    <button class="btn btn-outline-secondary" disabled>&larr; Previous Lecture</button>
+  {% endif %}
+  {% if next_id %}
+    <a class="btn btn-primary" rel="next" href="{% url 'courses:student_lecture' course.pk next_id %}">Next Lecture &rarr;</a>
+  {% else %}
+    <button class="btn btn-outline-secondary" disabled>Next Lecture &rarr;</button>
+  {% endif %}
+</nav>
+{% endblock %}

@@ -16,6 +16,9 @@
       {% elif module == 'Enrollment' %}
         {% url 'courses:student_enrollment' as student_enrollment_url %}
         {% include 'includes/module_link.html' with destination=student_enrollment_url icon='bi-person-plus' %}
+      {% elif module == 'Discussion Forum' %}
+        {% url 'courses:discussion_forum' as forum_url %}
+        {% include 'includes/module_link.html' with destination=forum_url icon='bi-chat-left-text' %}
       {% elif module == 'Practice Quizzes' %}
         {% url 'quizzes:configure' as quizzes_url %}
         {% include 'includes/module_link.html' with destination=quizzes_url icon='bi-ui-checks' summary=quizzes %}

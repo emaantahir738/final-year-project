@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Discussion Forum{% endblock %}
+{% block back %}
+  {% include "includes/back_link.html" with route="accounts:dashboard" label="Back to dashboard" only %}
+{% endblock %}
+{% block main_container %}container forum-page{% endblock %}
+{% block content %}
+<h1>Discussion Forum</h1>
+{% if not courses %}
+  <p class="card p-4">
+    {% if student %}
+      You have no active courses. <a href="{% url 'courses:student_enrollment' %}">Join a course</a>
+    {% else %}
+      You have no courses yet. <a href="{% url 'courses:course_create' %}">Create a course</a>
+    {% endif %}
+  </p>
+{% else %}
+  <form method="get" class="mb-4" id="forum-course">
+    <label for="course" class="form-label fw-bold">Course</label>
+    <div class="d-flex gap-2">
+      <select class="form-select" name="course" id="course">
+        {% for item in courses %}
+          <option value="{{ item.pk }}"{% if course == item %} selected{% endif %}>{{ item }}{% if not item.is_active %} (Archived){% endif %}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-outline-primary text-nowrap">Open forum</button>
+    </div>
+  </form>
+
+  {% url "courses:discussion_forum" as forum_url %}
+  {% if not course.is_active %}
+    <p class="alert alert-secondary">This course is archived. Its discussion is read-only.</p>
+  {% elif student %}
+    <form method="post" action="{{ forum_url }}?course={{ course.pk }}" class="card p-3 p-md-4 mb-4">
+      {% csrf_token %}
+      <label class="form-label fw-bold" for="{{ question_form.body.id_for_label }}">Ask a question in {{ course.code }}</label>
+      {{ question_form.body }}
+      {{ question_form.body.errors }}
+      <div class="d-flex justify-content-between gap-2 align-items-center mt-3">
+        <small class="text-secondary">Visible to your teacher and classmates.</small>
+        <button class="btn btn-primary text-nowrap" name="action" value="question">Post question</button>
+      </div>
+    </form>
+  {% endif %}
+
+  <h2 class="h4 mb-3">Questions <span class="fs-6 fw-normal text-secondary">({{ page.paginator.count }})</span></h2>
+  {% for post in page %}
+    <article class="card mb-4" id="question-{{ post.pk }}">
+      <div class="p-3 p-md-4">
+        {% include "courses/forum_message.html" with entry=post kind="question" %}
+      </div>
+      <div class="border-top p-3 px-md-4">
+        <h4 class="small text-secondary mb-0">{{ post.comments.all|length }} comment{{ post.comments.all|length|pluralize }}</h4>
+        {% for comment in post.comments.all %}
+          <div class="mt-3" id="comment-{{ comment.pk }}">
+            {% include "courses/forum_message.html" with entry=comment kind="comment" %}
+          </div>
+        {% endfor %}
+        {% if course.is_active %}
+          <form method="post" action="{{ forum_url }}?course={{ course.pk }}&amp;page={{ page.number }}#question-{{ post.pk }}" class="mt-3">
+            {% csrf_token %}
+            <input type="hidden" name="question" value="{{ post.pk }}">
+            <label class="form-label small fw-semibold" for="{{ post.comment_form.body.id_for_label }}">Add a comment</label>
+            <div class="d-flex align-items-end gap-2">
+              {{ post.comment_form.body }}
+              <button class="btn btn-outline-primary text-nowrap" name="action" value="comment">Post comment</button>
+            </div>
+            {{ post.comment_form.body.errors }}
+          </form>
+        {% endif %}
+      </div>
+    </article>
+  {% empty %}
+    <p class="card p-4 text-secondary">No questions yet for {{ course.code }}.</p>
+  {% endfor %}
+  {% include "courses/pagination.html" %}
+{% endif %}
+{% endblock %}
