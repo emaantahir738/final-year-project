@@ -1,3 +1,9 @@
+const forumCourse = document.getElementById("forum-course");
+if (forumCourse) {
+  forumCourse.querySelector("button").hidden = true;
+  forumCourse.elements.course.addEventListener("change", () => forumCourse.requestSubmit());
+}
+
 const lectureControls = document.getElementById("lecture-controls");
 if (lectureControls) {
   const lectures = Array.from(document.querySelectorAll("details.lecture-card"));
@@ -85,7 +91,7 @@ for (const button of document.querySelectorAll(".alert-dismissible .btn-close"))
 }
 
 for (const link of document.querySelectorAll("nav a")) {
-  if (link.pathname === window.location.pathname) {
+  if (!link.hash && link.pathname === window.location.pathname) {
     link.setAttribute("aria-current", "page");
   }
 }

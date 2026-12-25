@@ -198,6 +198,28 @@ def restrict_legacy_memberships(sender, instance, action, reverse, pk_set, using
             course.require_seats(1 if reverse else len(pk_set))
 
 
+class ForumQuestion(models.Model):
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="forum_questions")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    body = models.TextField(max_length=4000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, editable=False)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+
+
+class ForumComment(models.Model):
+    question = models.ForeignKey(ForumQuestion, on_delete=models.CASCADE, related_name="comments")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True)
+    body = models.TextField(max_length=4000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    edited_at = models.DateTimeField(null=True, editable=False)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+
+
 # ============================================================
 # Lecture Model
 # ============================================================

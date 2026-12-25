@@ -46,7 +46,7 @@ class EnrollmentManagementTests(AccountTestCase):
         cls.my_courses = reverse("courses:my_courses")
         cls.dashboard = reverse("accounts:student_dashboard")
         cls.configure = reverse("quizzes:configure")
-        cls.lecture = cls.course.lectures.create(number=1, title="Algorithms")
+        cls.lecture = cls.course.lectures.create(number=1, title="Algorithms", is_verified=True)
         for n in (1, 2):
             cls.lecture.mcqs.create(
                 source=MCQ.Source.LECTURE, slot=n, fingerprint=f"prompt{n}", question=f"Question {n}",
@@ -249,7 +249,10 @@ class EnrollmentManagementTests(AccountTestCase):
         self.assertEqual(self.enroll(self.second).status_code, 403)
         self.assertEqual(self.client.post(url, {"status": "INACTIVE"}).status_code, 403)
         self.client.force_login(self.first)
-        self.assertNotContains(self.client.get(self.my_courses), "Start Practice Quiz")
+        self.assertNotContains(self.client.get(self.my_courses), self.course.title)
+        history = self.client.get(reverse("courses:student_enrollment"))
+        self.assertContains(history, self.course.title)
+        self.assertContains(history, "This course is archived")
         self.assertNotContains(self.client.get(self.configure), self.course.title)
 
     def test_my_courses_isolation_counts_and_quiz_selection(self):
@@ -260,20 +263,40 @@ class EnrollmentManagementTests(AccountTestCase):
         self.assertContains(dashboard, self.my_courses)
         self.assertContains(dashboard, "1 active course")
         page = self.client.get(self.my_courses, {"student": self.second.pk})
-        for text in ["CS1", self.course.title, "Active enrollment", "1 approved MCQ", "Algorithms",
-                     f"{self.configure}?course={self.course.pk}", "Start Practice Quiz"]:
+        for text in ["Course Code", "Course Title", "Status", "Actions", "CS1", self.course.title,
+                     "Active enrollment", "1 approved MCQ", "1 lecture", "View Lectures",
+                     reverse("courses:student_lectures", args=[self.course.pk]),
+                     f"{self.configure}?course={self.course.pk}", "Take Quizzes",
+                     f"{reverse('quizzes:history')}?course={self.course.pk}", "Quizzes History"]:
             self.assertContains(page, text)
         self.assertNotContains(page, self.other_course.title)
+        self.assertNotContains(page, "popovertarget")
+        self.assertNotContains(page, self.lecture.title)
         self.assertNotContains(page, self.second.email)
         self.assertContains(self.client.get(self.configure), self.lecture.title)
         self.client.force_login(self.second)
         page = self.client.get(self.my_courses)
         self.assertContains(page, self.other_course.title)
         self.assertNotContains(page, self.course.title)
-        self.assertNotContains(page, "Start Practice Quiz")
+        self.assertContains(page, "0 lectures")
+        self.assertContains(page, "disabled>Take Quizzes")
+        self.assertNotContains(page, f"{self.configure}?course={self.other_course.pk}")
         self.assertNotContains(self.client.get(self.configure), self.lecture.title)
         with self.assertRaises(PermissionDenied):
             generate_quiz(self.second, self.course, 1)
+
+    def test_enrollment_history_lists_courses_without_active_course_actions(self):
+        self.enroll(self.first)
+        enroll_students(self.other_teacher, self.other_course.pk, [self.first.pk])
+        self.client.force_login(self.first)
+        page = self.client.get(reverse("courses:student_enrollment"))
+        self.assertContains(page, "Enrollment history")
+        self.assertContains(page, "<table", count=1)
+        for course in [self.course, self.other_course]:
+            self.assertContains(page, f'<tr id="course-{course.pk}">', count=1)
+            self.assertContains(page, course.title)
+        for action in ["View Lectures", "Take Quizzes", "Quizzes History"]:
+            self.assertNotContains(page, action)
 
     def test_deactivation_blocks_new_and_pending_quizzes_but_keeps_results(self):
         self.enroll(self.first)
@@ -287,7 +310,7 @@ class EnrollmentManagementTests(AccountTestCase):
         self.assertContains(page, "Inactive enrollment")
         self.assertNotContains(self.client.get(self.my_courses), "Inactive enrollment")
         self.assertNotContains(self.client.get(self.my_courses), "Join a course")
-        self.assertNotContains(page, "Start Practice Quiz")
+        self.assertNotContains(page, "Take Quizzes")
         self.assertNotContains(self.client.get(self.configure), self.course.title)
         forged = self.client.post(self.configure, {
             "course": self.course.pk, "scope": "course", "source": "both", "count": 1,
@@ -307,4 +330,4 @@ class EnrollmentManagementTests(AccountTestCase):
         self.assertContains(self.client.get(results), "Final score 1/1")
         change_status(self.teacher, self.course.pk, enrollment.pk, "ACTIVE")
         self.assertContains(self.client.get(attempt), "Question 1")
-        self.assertContains(self.client.get(self.my_courses), "Start Practice Quiz")
+        self.assertContains(self.client.get(self.my_courses), f"{self.configure}?course={self.course.pk}")

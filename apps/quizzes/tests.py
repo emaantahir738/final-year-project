@@ -186,7 +186,7 @@ class QuizTests(AccountTestCase):
     def test_resume_feedback_completion_results_and_latest_dashboard_score(self):
         dashboard = self.client.get(self.dashboard)
         self.assertContains(dashboard, self.configure)
-        self.assertContains(dashboard, "Coming Soon", count=5)
+        self.assertContains(dashboard, "Coming Soon", count=4)
         self.assertContains(dashboard, "0 completed")
         quiz = self.start(count=2)
         first, second = quiz.questions.all()
@@ -241,6 +241,21 @@ class QuizTests(AccountTestCase):
         review = self.client.get(reverse("quizzes:results", args=[quiz.pk]))
         self.assertContains(review, self.original.explanation)
         self.assertNotContains(review, "Edited")
+
+    def test_course_history_is_limited_to_the_students_own_attempts(self):
+        own = self.start()
+        generate_quiz(self.other, self.course, 1)
+        for course_id in [self.private.pk, "invalid"]:
+            self.assertRedirects(self.client.get(self.history, {"course": course_id}), self.dashboard)
+        self.private.students.add(self.student)
+        empty = self.client.get(self.history, {"course": self.private.pk})
+        self.assertContains(empty, self.private.title)
+        self.assertContains(empty, "No quizzes yet")
+        generate_quiz(self.student, self.private, 1)
+        filtered = self.client.get(self.history, {"course": self.course.pk})
+        self.assertEqual(list(filtered.context["page"]), [own])
+        self.assertNotContains(filtered, self.private.title)
+        self.assertContains(self.client.get(self.history), self.private.title)
 
     def test_history_ownership_and_role_protection(self):
         quiz = self.start(count=1)

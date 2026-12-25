@@ -85,7 +85,7 @@ def dashboard(request):
 @student_required
 @require_GET
 def student_dashboard(request):
-    modules = ("My Active Courses", "Enrollment", "Ask a Question", "Practice Quizzes", "Performance Analytics", "Weak Topics",
+    modules = ("My Active Courses", "Enrollment", "Discussion Forum", "Practice Quizzes", "Performance Analytics", "Weak Topics",
                "Exam Topic Priorities", "Study Recommendations")
     return render(request, "accounts/student_dashboard.html", {
         "modules": modules, "quizzes": dashboard_summary(request.user),
@@ -102,6 +102,7 @@ def teacher_dashboard(request):
         "Course Material Management",
         "MCQs Management",
         "Enrollment Management",
+        "Discussion Forum",
         "Student Performance",
         "Feedback Moderation",
         "Past-Paper Analysis",

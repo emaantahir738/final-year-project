@@ -7,7 +7,7 @@
     <p>This removes {{ lecture_count }} lecture{{ lecture_count|pluralize }}, all topics and
         {{ material_count }} course material{{ material_count|pluralize }}, including archived files,
         presentations, outlines and review history. Any queued or running jobs will stop.</p>
-    <p>Students will be unenrolled. Their accounts will remain intact.</p>
+    <p>All discussion questions and comments will be deleted. Students will be unenrolled. Their accounts will remain intact.</p>
     <p><strong>This action cannot be undone.</strong></p>
     <form method="post" class="actions">
         {% csrf_token %}

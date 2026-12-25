@@ -49,6 +49,46 @@ h1 { margin: 0 0 1.25rem; font-size: 2rem; }
   .course-list .course-actions-heading { width: 1%; }
 }
 .course-list thead th { padding-block: 1rem; white-space: nowrap; }
+.student-lectures { max-width: 57rem; overflow-wrap: anywhere; }
+.student-lectures :target { scroll-margin-top: 1.5rem; }
+.lecture-row {
+  display: grid;
+  grid-template-columns: 7rem 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  color: var(--ink);
+  text-decoration: none;
+}
+.lecture-row:hover, .lecture-row:focus-visible, :target > .lecture-row { background: #f3efff; }
+.lecture-row:focus-visible { outline-offset: -3px; }
+@media (max-width: 36rem) {
+  .lecture-row { grid-template-columns: 1fr auto; gap: .25rem .75rem; }
+  .lecture-row i { grid-area: 1 / 2 / 3; }
+}
+.forum-page { max-width: 54rem; overflow-wrap: anywhere; }
+.forum-page :target { scroll-margin-top: 1.5rem; }
+@media (max-width: 767.98px) {
+  .student-courses thead {
+    position: absolute;
+    display: block;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .student-courses tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .5rem;
+    padding-block: 1rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .student-courses tbody tr:last-child { border-bottom: 0; }
+  .student-courses tbody tr > :is(th, td) { padding: 0; border: 0; }
+  .student-courses td:nth-child(3) { grid-area: 1 / 2; }
+  .student-courses td:nth-child(2), .student-courses td:last-child { grid-column: 1 / -1; }
+}
 .btn-success, .btn-primary {
   --bs-btn-bg: var(--primary); --bs-btn-border-color: var(--primary);
   --bs-btn-hover-bg: #6021cc; --bs-btn-hover-border-color: #6021cc;

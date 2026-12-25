@@ -1,8 +1,8 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.http import Http404, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.accounts.decorators import student_required
@@ -55,8 +55,16 @@ def availability(request):
 @student_required
 @require_GET
 def history(request):
-    page = Paginator(services.history(request.user), 10).get_page(request.GET.get("page"))
-    return render(request, "quizzes/history.html", {"page": page})
+    attempts = services.history(request.user)
+    course = None
+    course_id = request.GET.get("course")
+    if course_id is not None:
+        if not course_id.isdecimal() or len(course_id) > 19:
+            raise Http404
+        course = get_object_or_404(request.user.enrolled_courses, pk=course_id)
+        attempts = attempts.filter(course=course)
+    page = Paginator(attempts, 10).get_page(request.GET.get("page"))
+    return render(request, "quizzes/history.html", {"page": page, "course": course})
 
 
 @student_required

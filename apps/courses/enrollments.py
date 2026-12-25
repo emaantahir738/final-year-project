@@ -3,10 +3,10 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Q
 
 from apps.accounts.models import UserProfile
-from .models import Course, CourseEnrollment, CourseJoinKey, Lecture, MCQ
+from .models import Course, CourseEnrollment, CourseJoinKey, MCQ
 from .permissions import managed_courses, require_active_course
 
 
@@ -26,15 +26,13 @@ def available_courses(student):
 def student_enrollments(student):
     # Count unique prompts just as the quiz generator does across lectures.
     return student.course_enrollments.select_related("course").annotate(
+        lecture_count=Count("course__lectures", distinct=True, filter=Q(course__lectures__is_verified=True)),
         approved_count=Count(
             "course__lectures__mcqs__fingerprint", distinct=True,
             filter=Q(course__lectures__mcqs__is_approved=True,
                      course__lectures__mcqs__source__in=MCQ.Source.values),
         ),
-    ).prefetch_related(Prefetch(
-        "course__lectures", queryset=Lecture.objects.only("course_id", "number", "title"),
-        to_attr="lecture_list",
-    )).order_by("course__code")
+    ).order_by("course__code")
 
 
 def search_students(queryset, query, prefix=""):
